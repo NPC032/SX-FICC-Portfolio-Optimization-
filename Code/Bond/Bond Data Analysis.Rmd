@@ -1,0 +1,169 @@
+---
+title: "R Notebook"
+output:
+  pdf_document: default
+  html_notebook: default
+---
+
+```{r}
+library(robust)
+library(MASS)
+library(ggplot2)
+library(ggExtra)
+library(gplots)
+library(RConics)
+library(tidyr)
+library(tidyverse)
+library(readr)
+library(PortfolioAnalytics)
+library(ROI)
+library(ROI.plugin.quadprog)
+library(ROI.plugin.glpk)
+library(TTR)
+library(quantmod)
+library(PerformanceAnalytics)
+library(tidyquant)
+library(xts) 
+library(highcharter)
+library(purrr)
+library(dplyr)
+library(fredr)
+library(FSA)
+library(httr)
+library(pander)
+library(ggthemes)
+library(ggfortify)
+library(imputeTS)
+library(naniar)
+```
+
+
+
+```{r}
+name = Sys.info()[["user"]]
+setwd(paste0("C:/Users/",name,"/Documents/GitHub/296Project/code"))
+Bond_data_raw <- read.csv(paste0("C:/Users/",name,"/Documents/GitHub/296Project/Code/Bond/US_Bond_data.csv"))
+```
+
+```{r}
+
+length(unique(colnames(Bond_data_raw))) # 55
+# Remove the columns OHL
+columns_to_remove <- c("Open", "High", "Low")
+Bond_data_filtered <- Bond_data_raw %>% select(-contains(columns_to_remove))
+length(Bond_data_filtered)
+# Remove the last two columns
+Bond_data_filtered <- Bond_data_filtered[,-c(length(Bond_data_filtered),length(Bond_data_filtered)-1)]
+length(unique(colnames(Bond_data_filtered))) # 14
+
+# Change column names to Symbols
+cleaned_names <- sub("\\..*", "", colnames(Bond_data_filtered)[3:length(unique(colnames(Bond_data_filtered)))])
+colnames(Bond_data_filtered)[3:length(unique(colnames(Bond_data_filtered)))] <- cleaned_names
+
+colnames(Bond_data_filtered)[2] = "US10Y"
+
+length(unique(colnames(Bond_data_filtered))) #14 bond with one time ticker
+
+```
+
+
+```{r}
+all_nan_columns <- which(colSums(is.na(Bond_data_filtered)) == nrow(Bond_data_filtered)) # 0
+```
+
+```{r pressure, echo=FALSE}
+Bond_data_filtered = Bond_data_filtered[,c(1,13,11,2,8,12,5,14,4,6,3,9,7)]
+Bond_data_filtered$time = as.Date(Bond_data_filtered$time,tryFormats = c("%Y-%m-%d"))
+
+row.names(Bond_data_filtered)= Bond_data_filtered$time
+ds = ts(Bond_data_filtered[,-1], start = c(1981, as.numeric(format(Bond_data_filtered$time[1], "%j"))),frequency = 251)
+#General plot of the close price
+autoplot(ds,xlab ="Days",
+ylab ="Daily Close Price",
+main ="ETFs Daily Close Price from 2015-2022",
+col.main ="darkgreen")
+
+
+vis_miss(Bond_data_filtered[,-1])
+#data_TV_filtered_1 = na_interpolation(data_TV_filtered, option = "linear", maxgap = 60)
+
+Bond_data_filtered_1= na_interpolation(Bond_data_filtered, option = "linear", maxgap = 60)
+#Plot the missing data, About 39.2% Missing in the existing etfs acorss all years
+vis_miss(Bond_data_filtered_1[,-1])
+#Filled un-published data with Interpolation for new data and fill invalid data with 0.
+
+
+```
+Bootstrapping
+Linear Spline
+```{r}
+library("pdfetch")
+library(splines)
+
+gbu = pdfetch_FRED(c("DGS30","DGS20","DGS10","DGS7","DGS5","DGS3","DGS2","DGS1","DGS6MO","DGS3MO","DGS1MO"))
+class(gbu)
+Bond_data_filtered_1= na_interpolation(Bond_data_filtered,na.rm=FALSE)
+
+cuts = summary(Bond_data_filtered_1)
+
+layout(matrix(c(1,2,3),nrow = 3, byrow = T))
+
+y = as.vector(gbu[9000,])
+x = rep(c(30,20,10,7,6,3,2,1,0.5,0.25,0.1),1)
+cuts = summary(x)[c(2,3,5)]
+sort.x = sort(x)
+spline = lm(y~bs(x,degree=1,knots = cuts))
+pred = predict(spline,newdata = list(x = sort.x), se = TRUE)
+se.bands = cbind(pred$fit + 2 * pred$se.fit)
+
+plot(x,y)
+lines(sort.x,pred$fit)
+vertical_lines_x = cuts
+abline(v = vertical_lines_x)
+
+#single points and more plot
+```
+
+
+B Spline
+```{r}
+library("pdfetch")
+library("reshape")
+library("plotly")
+library(splines)
+library(mgcv)
+
+fit_and_plot_spline <- function(x,y,confidence_level=0.95, m){
+  spline_fit = gam(y~s(x,m =m ))
+  pred = predict(spline_fit,newdata = data.frame(x=x),se.fit = T)
+  se = qnorm((1+confidence_level)/2) * pred$fit
+  if (m == 1){
+    plot(x,y)
+  }
+  else if (m == 2){
+    plot(x,y)}
+  else{
+    plot(x,y)
+  }
+  lines(x, pred$fit)
+  lines(x, pred$fit + se)
+  lines(x, pred$fit - se)
+}
+
+y = as.vector(gbu[9000,])
+x = rep(c(30,20,10,7,6,3,2,1,0.5,0.25,0.1),1)
+cuts = summary(x)[c(2,3,5)]
+sort.x = sort(x)
+fit_and_plot_spline(x,y,m = 1)
+
+Bond_data_xts = as.xts(Bond_data_filtered_1[,-1])
+length(Bond_data_xts)
+y = c(as.vector(Bond_data_xts[9000,]))
+
+x = rep(c(30.20,10,7,5,3,2,1,0.5,1/3,0.25,1/6,1/12),1)
+cuts = summary(x)[c(2,3,5)]
+sort.x = sort(x)
+
+fit_and_plot_spline(x,y,m = 4)
+
+```

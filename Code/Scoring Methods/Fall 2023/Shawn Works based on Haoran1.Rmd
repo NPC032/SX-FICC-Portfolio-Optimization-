@@ -1,0 +1,664 @@
+---
+title: "Shawn works based on Haoran"
+output: html_document
+date: "2023-12-06"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+```
+
+#0. Import libraries
+
+```{r}
+library(robust)
+library(MASS)
+library(ggplot2)
+library(ggExtra)
+library(gplots)
+library(RConics)
+library(tidyr)
+library(tidyverse)
+library(readr)
+library(PortfolioAnalytics)
+library(ROI)
+library(ROI.plugin.quadprog)
+library(ROI.plugin.glpk)
+library(TTR)
+library(quantmod)
+library(PerformanceAnalytics)
+library(tidyquant)
+library(xts) 
+library(highcharter)
+library(purrr)
+library(dplyr)
+library(fredr)
+library(FSA)
+library(httr)
+library(pander)
+library(ggthemes)
+```
+
+# ---------- Toy Examples
+#1. Given targeted return of the portfolio, calculate the weights.
+
+```{r}
+calculate_weights_given_targeted_return <- function(E_p, mu, Sigma){
+  Sigma_inv <- solve(Sigma)
+  ones <- rep(1,length(mu))
+  a = t(mu)%*%Sigma_inv%*%mu
+  b = t(mu)%*%Sigma_inv%*%ones
+  c = t(mu)%*%Sigma_inv%*%ones
+  d = ones%*%Sigma_inv%*%ones
+  abcd <- matrix(c(a,b,c,d), nrow = 2)
+  lambdas <- solve(abcd,c(E_p, 1))
+  pis <- lambdas[1]*Sigma_inv%*%mu + lambdas[2]*Sigma_inv%*%ones
+  return(pis)
+}
+mu = c(0.1,0.2,0.3)
+Sigma = matrix(c(0.1, 0.014, -0.052, 0.014, 0.2, 0.122,-0.052, 0.122, 0.3),
+               nrow=3, ncol=3)
+E_p <- 0.05
+
+calculate_weights_given_targeted_return(E_p, mu, Sigma)
+```
+# 2. Visualize data and find the determinant of a covariance matrix
+
+```{r}
+Data = as.data.frame(mvrnorm(n = 2000, mu, Sigma, tol = 1e-6, empirical = FALSE, 
+                             EISPACK = FALSE))
+
+p <- ggplot(Data, aes(x=Data[,1], y=Data[,2])) +
+  geom_point() +
+  theme(legend.position="none")
+p1 <- ggMarginal(p, type="boxplot")
+p1
+p2 <- ci2d(Data,show = "contour",ci.levels=c(0.25,0.5,0.75,0.95), col="black", show.points = TRUE)
+
+
+sampCov = cov(Data)
+sampCov
+sampCovRobMCD = cov.mcd(Data)
+sampCovRobMCD$cov
+
+```
+
+# 3. Calculate the weights of the Global Minimum Variance Portfolio
+
+```{r}
+symbols <- c("BND", "AGG", "VCIT")
+prices <- quantmod::getSymbols(
+  Symbols = symbols,
+  src = "yahoo",
+  from = "2022-10-20",
+  to = "2023-10-20",
+  auto.assign = TRUE,
+  warnings = FALSE
+) %>%
+  purrr::map(.f = ~ quantmod::Ad(get(x = .x))) %>%
+  purrr::reduce(.f = merge) %>%
+  `colnames<-`(value = symbols)
+asset_returns_xts <- xts::to.monthly(
+  x = prices,
+  drop.time = TRUE,
+  indexAt = "lastof",
+  OHLC = FALSE
+) %>%
+  PerformanceAnalytics::Return.calculate(method = "discrete") %>%
+  stats::na.omit()
+rm(list = setdiff(x = ls(), y = c("symbols", "prices", "asset_returns_xts")))
+head(x = asset_returns_xts, 5)
+
+sigma.mat <- cov(asset_returns_xts)
+inv <- solve(sigma.mat)
+inv
+```
+
+```{r}
+min_var_portfolio <- PortfolioAnalytics::portfolio.spec(assets = symbols)
+
+min_var_portfolio <- PortfolioAnalytics::add.constraint(
+  portfolio = min_var_portfolio,
+  type = "full_investment"
+)
+min_var_portfolio <- PortfolioAnalytics::add.objective(
+  portfolio = min_var_portfolio,
+  type = "risk",
+  name = "var"
+)
+
+```
+
+
+```{r}
+global_min_portfolio <- PortfolioAnalytics::optimize.portfolio(
+  R = asset_returns_xts,
+  portfolio = min_var_portfolio,
+  optimize_method = "quadprog",
+  trace = TRUE,
+)
+
+global_min_portfolio
+
+```
+# ---------- Project
+#4. Construct the variable selection criteria
+
+1. 252 trading days/daily returns for each year. With these data, calculate the risk measures. Get a single number for each year, like SharpeRatio, etc.
+
+2. After selecting the ETFs, we focus on GMV and Max-Sharpe Tangency Portfolio, since they have closed-forms. No need for cash flow restraints. 
+
+3. Take portfolio returns and calculate some measures. 
+
+```{r}
+symbols <- c(
+  "BND", "AGG", "TLT", "BIL", "VCIT", "MUB", "VCSH", "BSV", "VTEB", "LQD",
+  "IEF", "SHY", "MBB", "JPST", "GOVT", "VGSH", "SHV", "IUSB", "IGSB", "VGIT",
+  "TIP", "USFR", "SGOV", "VMBS", "BIV", "VTIP", "IEI", "SCHO", "PFF", "SCHP",
+  "HYG", "IGIB", "MINT", "TFLO", "STIP", "USHY", "USIG", "SUB", "FTSM", "FLOT",
+  "SCHR", "VGLT", "SPSB", "SPAB", "TLH", "SCHZ", "SPIB", "ICSH", "GBIL",
+  "SPTS", "PULS", "JNK", "VCLT", "SCHI", "BLV", "BKLN", "SHYG", "SPMB", "VUSB",
+  "PGX", "SPTI", "ISTB", "BSCO", "LMBS", "SHM", "CWB", "EAGG", "TFI", "GVI",
+  "BSCP", "SJNK", "BILS", "HYLB", "IBTE", "IBDP", "HYD", "TBIL", "JMST", "FLRN",
+  "SPHY", "TMF", "ANGL", "EDV", "CMF", "SLQD", "PZA", "IBTD", "IBDQ", "PFFD",
+  "BSCQ", "BSCN", "JMBS", "TDTT", "BBAG", "HYMB", "IBDO", "FMB", "ITM", "IBDR"
+)
+prices <- quantmod::getSymbols(
+  Symbols = symbols,
+  src = "yahoo",
+  from = "2014-12-31",
+  to = "2022-12-31",
+  auto.assign = TRUE,
+  warnings = FALSE
+) %>%
+  purrr::map(.f = ~ quantmod::Ad(get(x = .x))) %>%
+  purrr::reduce(.f = merge) %>%
+  `colnames<-`(value = symbols) 
+```
+
+Get the adjusted closing prices for 99 ETFs, including many NAs.
+
+```{r}
+deleted_etfs <- which(colSums(is.na(prices)) > 0) # 25 including manually delete SPLT
+```
+
+Collect the ETFs with NAs.
+
+```{r}
+prices = prices[,-which(colSums(is.na(prices)) > 0)] #exclude the NAs for calculating daily returns
+
+asset_returns_daily_xts <- xts::to.daily( # daily cumulative returns
+  x = prices,
+  drop.time = TRUE,
+  indexAt = "endof",
+  OHLC = FALSE
+) %>%
+  PerformanceAnalytics::Return.calculate(method = "discrete") %>%
+  stats::na.omit()
+#head(x = asset_returns_daily_xts, 5)
+length(asset_returns_daily_xts[1,]) # contains daily returns for 75 ETFs that have complete data
+colnames(asset_returns_daily_xts)
+```
+Calculate the daily returns for the rest ETFs by searching their issue date.
+
+```{r}
+NA_data <- matrix(NA, ,nrow = length(index(asset_returns_daily_xts)), ncol = 24)
+asset_returns_other_xts <- xts(NA_data, order.by = as.Date(index(asset_returns_daily_xts)),
+                       dimnames = list(NULL, symbols[as.integer(deleted_etfs)]))
+
+asset_returns_total_xts <- merge(asset_returns_daily_xts,asset_returns_other_xts)
+
+
+prices_other_etfs <- quantmod::getSymbols(
+  Symbols = symbols[as.integer(deleted_etfs)],
+  src = "yahoo",
+  to = "2022-12-31",
+  auto.assign = TRUE,
+  warnings = FALSE
+) %>%
+  purrr::map(.f = ~ quantmod::Ad(get(x = .x))) %>%
+  purrr::reduce(.f = merge) %>%
+  `colnames<-`(value = symbols[as.integer(deleted_etfs)]) 
+
+first_non_na <- apply(prices_other_etfs, 2, function(column) which(!is.na(column))[1])
+
+first_non_na_time <- index(prices_other_etfs)[first_non_na]
+
+for (i in (1: length(first_non_na_time))){
+  prices_individual <- quantmod::getSymbols(
+  Symbols = symbols[as.integer(deleted_etfs)][i],
+  src = "yahoo",
+  from = first_non_na_time[i],
+  to = "2022-12-31",
+  auto.assign = TRUE,
+  warnings = FALSE
+) %>%
+  purrr::map(.f = ~ quantmod::Ad(get(x = .x))) %>%
+  purrr::reduce(.f = merge) %>%
+  `colnames<-`(value = symbols[as.integer(deleted_etfs)][i])
+  
+  asset_returns_individual <- xts::to.daily(
+  x = prices_individual,
+  drop.time = TRUE,
+  indexAt = "endof",
+  OHLC = FALSE
+) %>%
+  PerformanceAnalytics::Return.calculate(method = "discrete") %>%
+  stats::na.omit()
+#rm(list = setdiff(x = ls(), y = c("symbols", "prices", #"asset_returns_daily_xts","deleted_etfs",
+                                   #"prices_other_etfs", "asset_returns_other_xts",
+                                   #"asset_returns_total_xts"))) # Clear the Environment
+ 
+  asset_returns_total_xts[,colnames(asset_returns_individual)][time(asset_returns_total_xts) >= time(asset_returns_individual)[1]] <- asset_returns_individual
+}
+
+asset_returns_total_xts <- asset_returns_total_xts[, !colnames(asset_returns_total_xts) %in% "TBIL"]
+#head(asset_returns_total_xts) # manually delete TBIL
+dim(asset_returns_total_xts)
+
+```
+We now work with 98 ETFs.
+
+
+## Calculate the Measures by year
+
+```{r}
+years <- unique(format(index(asset_returns_total_xts), "%Y"))
+
+# Create a list to store Sharpe ratios for each year
+sharpe_ratios_list <- list()
+mdd_list <- list()
+omega_list <- list()
+var_list <- list()
+es_list <- list()
+sr_list <- list()
+# Calculate Sharpe ratio for each year
+
+for (year in years) {
+  # Subset data for the current year
+  subset_data <- asset_returns_total_xts[format(index(asset_returns_total_xts), "%Y") == year, , drop = FALSE]
+  subset_data_fillNAs <- na.fill(subset_data, fill = 0)
+  
+  
+  # Calculate Sharpe ratio for the current year
+  sharpe_ratio <- SharpeRatio(subset_data, Rf = 0, FUN = "StdDev")
+  mdd <- maxDrawdown(subset_data_fillNAs)
+  omega <- Omega(subset_data)
+  var <- VaR(subset_data_fillNAs)
+  es <- ETL(subset_data_fillNAs)
+  sr <- JFE::SortinoRatio(subset_data)
+  
+  
+  # Store Sharpe ratio in the list
+  sharpe_ratios_list[[as.character(year)]] <- sharpe_ratio
+  mdd_list[[as.character(year)]] <- mdd
+  omega_list[[as.character(year)]] <- omega 
+  var_list[[as.character(year)]] <- var
+  es_list[[as.character(year)]] <- es
+  sr_list[[as.character(year)]] <- sr
+}
+
+# Convert the list to a data frame
+sharpe_ratios_df <- do.call(rbind, sharpe_ratios_list)
+sharpe_ratios_df <- rbind(sharpe_ratios_df, colMeans(sharpe_ratios_df, na.rm = TRUE))
+
+mdd_df <- do.call(rbind, mdd_list)
+mdd_df[mdd_df == 0] <- NA
+mdd_df <- rbind(mdd_df, colMeans(mdd_df, na.rm = TRUE))
+
+omega_df <- do.call(rbind, omega_list)
+omega_df <- rbind(omega_df, colMeans(omega_df, na.rm = TRUE))
+
+var_df <- do.call(rbind, var_list)
+var_df <- rbind(var_df, colMeans(var_df, na.rm = TRUE))
+
+es_df <- do.call(rbind, es_list)
+es_df <- rbind(es_df, colMeans(es_df, na.rm = TRUE))
+
+sr_df <- as.matrix(do.call(rbind, sr_list))
+sr_df <- matrix(unlist(sr_df), nrow = 8)
+sr_df <- rbind(sr_df, colMeans(sr_df, na.rm = TRUE))
+
+
+# Append
+ETF_measures <- cbind(t(sharpe_ratios_df)[,9], t(mdd_df)[,9], t(omega_df)[,9], 
+                      t(var_df)[,9], t(es_df)[,9], t(sr_df)[,9])
+
+
+colnames(ETF_measures) <- c("Mean SharpeRatio", "Mean MaxDrawdown", "Omega",
+                            "Mean VaR", "Mean Expected Shortfall", "Mean Sortino Ratio")
+
+
+```
+
+
+
+# 5. Combine the web data
+
+Include:  
+1. Segment Benchmark 
+2. Expense Ratio
+3. Dividend Yield Annually
+4. ESG score (MSCI)
+5. HHI
+6. Number of Holdings
+```{r}
+setwd("C:/Users/22970/Downloads")
+web_data <- read.csv("ETFs - Web Data.csv")
+web_data <- web_data[1:100,]
+rownames(web_data) <- web_data$ETF.Ticker
+
+web_data[,5] <- as.numeric(web_data[,5])
+web_data[,6] <- as.numeric(web_data[,6])
+web_data[,15] <- as.numeric(web_data[,15])
+
+head(web_data)
+```
+
+```{r}
+ETF_measures_combined <- merge(ETF_measures, web_data, by = "row.names")
+colnames(ETF_measures_combined)[1] <- "ETF"
+
+ETF_measures_combined <- ETF_measures_combined[, !(names(ETF_measures_combined) %in% c("ETF.Ticker", "Full.name","Inception", "Change.of.Annual.AUM", "Return", "VaR", "Expected.Shortfall", "Sharpe.Ratio", "Sortino.ratio","Omega.ratio",
+                                                                                       "Max..Drawdown"))]
+```
+
+
+
+```{r}
+setwd("C:/Users/22970/Downloads")
+net_cash_flow <- read.csv("Net Cash Flow.csv")
+net_cash_flow <- net_cash_flow[2:9,2:101] # delete 2014 row and date column
+net_cash_flow <- rbind(net_cash_flow, colMeans(net_cash_flow, na.rm = TRUE))
+
+row.names(ETF_measures_combined) <- ETF_measures_combined[,1]
+ETF_measures_combined <- (merge(ETF_measures_combined, t(net_cash_flow)[,9], by = "row.names"))[,-1]
+colnames(ETF_measures_combined)[14] <- "Mean Net Cash Flow"
+
+```
+
+Save a CSV for all the measures
+```{r}
+setwd("C:/Users/22970/Downloads")
+write.csv(ETF_measures_combined, file = "ETF_measures.csv", row.names = TRUE)
+
+```
+
+# 6. Calculate the Scoring Rule
+
+```{r}
+ETF_measures_combined_without_categorical <- ETF_measures_combined
+row.names(ETF_measures_combined_without_categorical) <- ETF_measures_combined_without_categorical[,1]
+ETF_measures_combined_without_categorical <- ETF_measures_combined_without_categorical[,-c(1,8)]
+```
+
+
+```{r}
+ETF_measures_combined %>% pull("Segment.Benchmark") %>% unique()
+```
+
+
+
+```{r}
+percentiles <- c(0.25, 0.75)
+
+# Calculate quantiles for each column
+quantiles <- apply(as.matrix(ETF_measures_combined_without_categorical), 2, quantile, probs = percentiles, na.rm = TRUE)
+quantiles <- as.tibble(quantiles)
+result_df <- ETF_measures_combined_without_categorical
+
+for (col in names(ETF_measures_combined_without_categorical)) {
+  result_df[[col]] <- cut(ETF_measures_combined_without_categorical[[col]], breaks = c( quantiles[[col]], Inf), labels = c(0, 1), include.lowest = TRUE)
+}
+
+# Print or use result_df as needed
+print(result_df)
+
+quantiles[1,2]
+result_df <- result_df %>% mutate_at(1:12, as.integer) - 1
+
+```
+Apply the benchmark scores to the overall scoring
+
+```{r}
+# install.packages("quantmod")
+# install.packages("dplyr")
+library(quantmod)
+library(dplyr)
+```
+
+```{r}
+etf_data <- data.frame(
+  ETF_Ticker = c("AGG", "ANGL", "BBAG", "BIL", "BILS", "BIV", "BKLN", "BLV", "BND", "BSCN",
+                 "BSCO", "BSCP", "BSCQ", "BSV", "CMF", "CWB", "EAGG", "EDV", "FLOT", "FLRN",
+                 "FMB", "FTSM", "GBIL", "GOVT", "GVI", "HYD", "HYG", "HYLB", "HYMB", "IBDO",
+                 "IBDP", "IBDQ", "IBDR", "IBTD", "IBTE", "ICSH", "IEF", "IEI", "IGIB", "IGSB",
+                 "ISTB", "ITM", "IUSB", "JMBS", "JMST", "JNK", "JPST", "LMBS", "LQD", "MBB",
+                 "MINT", "MUB", "PFF", "PFFD", "PGX", "PULS", "PZA", "SCHI", "SCHO", "SCHP",
+                 "SCHR", "SCHZ", "SGOV", "SHM", "SHV", "SHY", "SHYG", "SJNK", "SLQD", "SPAB",
+                 "SPHY", "SPIB", "SPTL", "SPMB", "SPSB", "SPTI", "SPTS", "STIP", "SUB", "TBIL",
+                 "TDTT", "TFI", "TFLO", "TIP", "TLH", "TLT", "TMF", "USFR", "USHY", "USIG",
+                 "VCIT", "VCLT", "VCSH", "VGIT", "VGLT", "VGSH", "VMBS", "VTEB", "VTIP", "VUSB"),
+  Segment_Benchmark = c(
+  "ICE BofAML US Broad Market Index", # Benchmark for AGG
+  "ICE BofAML US Broad Market Index", # Benchmark for ANGL
+  "ICE BofA 15+ Year US Treasury Index", # Benchmark for BBAG
+  "ICE BofA 9-12 Month US Treasury Index", # Benchmark for BIL
+  "ICE BofA 5-7 Year AAA US Corporate Index", # Benchmark for BILS
+  "ICE BofA US Municipal Securities Index", # Benchmark for BIV
+  "ICE BofA 1-5 Year AAA US Corporate Index", # Benchmark for BKLN
+  "ICE BofA 1-5 Year US Broad Market Index", # Benchmark for BLV
+  "ICE BofA US Municipal Securities Index", # Benchmark for BND
+  "ICE BofAML US Corporate Index", # Benchmark for BSCN
+  "ICE BofA 3-7 Year US Treasury Index", # Benchmark for BSCO
+  "ICE BofAML 1-3 Year US Treasury Index", # Benchmark for BSCP
+  NA, # Benchmark for BSCQ is not available
+  "ICE 0-1 Year US Corporate & Government Index", # Benchmark for BSV
+  "ICE BofAML US Treasury", # Benchmark for CMF
+  "ICE BofAML 1-3 Year US Treasury Index", # Benchmark for CWB
+  "ICE BofA 9-12 Month US Treasury Index", # Benchmark for EAGG
+  NA, # Benchmark for EDV is not available
+  "ICE BofA 1-5 Year AAA US Corporate Index", # Benchmark for FLOT
+  "ICE BofA 3-7 Year US Treasury Index", # Benchmark for FLRN
+  "ICE BofAML US Inflation-Linked Treasury Index", # Benchmark for FMB
+  "ICE BofA US Floating Rate Treasury Index", # Benchmark for FTSM
+  "ICE BofA 9-12 Month US Treasury Index", # Benchmark for GBIL
+  NA, # Benchmark for GOVT is not available
+  "ICE BofA 1-10 Year US Broad Market Index", # Benchmark for GVI
+  "ICE BofA 1-3 Year US Inflation-Linked Treasury Index", # Benchmark for HYD
+  "ICE BofA 3-7 Year US Treasury Index", # Benchmark for HYG
+  "ICE BofAML 1-3 Year US Treasury Index", # Benchmark for HYLB
+  "ICE BofA US Convertible Preferred Index", # Benchmark for HYMB
+  "ICE BofAML US Inflation-Linked Treasury Index", # Benchmark for IBDO
+  "ICE BofAML U.S. Corporate & High Yield Index", # Benchmark for IBDP
+  "ICE BofA 5-7 Year AAA US Corporate Index", # Benchmark for IBDQ
+  "ICE BofA 1-5 Year US Broad Market Index", # Benchmark for IBDR
+  "ICE BofA US Floating Rate Treasury Index", # Benchmark for IBTD
+  "ICE BofA 1-3 Year US Inflation-Linked Treasury Index", # Benchmark for IBTE
+  "ICE BofAML U.S. Corporate & High Yield Index", # Benchmark for ICSH
+  "ICE BofAML US Corporate Index", # Benchmark for IEF
+  "ICE BofA 1-3 Year AAA-AA US Municipal Securities Index", # Benchmark for IEI
+  NA, # Benchmark for IGIB is not available
+  NA, # Benchmark for IGSB is not available
+  "ICE BofA 3-7 Year US Treasury Index", # Benchmark for ISTB
+  "ICE BofA 15+ Year US Treasury Index", # Benchmark for ITM
+  "ICE BofA 1-5 Year AAA US Corporate Index", # Benchmark for IUSB
+  "ICE BofAML US Broad Market Index", # Benchmark for JMBS
+  "ICE BofA 15+ Year US Treasury Index", # Benchmark for JMST
+  "ICE BofA 15+ Year US Treasury Index", # Benchmark for JNK
+  "ICE BofAML US Broad Market Index", # Benchmark for JPST
+  "ICE BofA 5-7 Year AAA US Corporate Index", # Benchmark for LMBS
+  "ICE 0-1 Year US Corporate & Government Index", # Benchmark for LQD
+  "ICE BofA 9-12 Month US Treasury Index", # Benchmark for MBB
+  "ICE BofAML 1-3 Year US Treasury Index", # Benchmark for MINT
+  "ICE 0-1 Year US Corporate & Government Index", # Benchmark for MUB
+  "ICE BofAML U.S. Corporate & High Yield Index", # Benchmark for PFF
+  "ICE BofA 15+ Year AAA-A US Corporate Index", # Benchmark for PFFD
+  "ICE BofA 5-7 Year AAA US Corporate Index", # Benchmark for PGX
+  "ICE BofA 10+ Year US Broad Market Index", # Benchmark for PULS
+  "ICE BofA US Floating Rate High Yield Index", # Benchmark for PZA
+  "ICE BofA 0-3 Year US High Yield Index", # Benchmark for SCHI
+  NA, # Benchmark for SCHO is not available
+  "ICE 0-1 Year US Corporate & Government Index", # Benchmark for SCHP
+  "ICE BofA US Convertible Preferred Index", # Benchmark for SCHR
+  "ICE BofA 3-7 Year US Treasury Index", # Benchmark for SCHZ
+  NA, # Benchmark for SGOV is not available
+  "ICE BofA 0-1 Year AAA-A US Corporate Index", # Benchmark for SHM
+  NA, # Benchmark for SHV is not available
+  "ICE BofA 1-3 Year AAA-AA US Municipal Securities Index", # Benchmark for SHY
+  "ICE BofA US Convertible Index", # Benchmark for SHYG
+  "ICE BofAML US Broad Market Index", # Benchmark for SJNK
+  "ICE BofA 15+ Year US Municipal Securities Index", # Benchmark for SLQD
+  "ICE BofA 1-10 Year US Broad Market Index", # Benchmark for SPAB
+  "ICE BofA 1-5 Year AAA US Corporate Index", # Benchmark for SPHY
+  "ICE BofA 0-3 Year US High Yield Index", # Benchmark for SPIB
+  "ICE BofA 9-12 Month US Treasury Index", # Benchmark for SPTL
+  "ICE BofAML U.S. Corporate & High Yield Index", # Benchmark for SPMB
+  "ICE BofA 9-12 Month US Treasury Index", # Benchmark for SPSB
+  "ICE BofA 0-1 Year AAA-A US Corporate Index", # Benchmark for SPTI
+  "ICE BofA US Municipal High Yield Securities Index", # Benchmark for SPTS
+  "ICE BofA 9-12 Month US Treasury Index", # Benchmark for STIP
+  "ICE BofA 1-3 Year AAA-AA US Municipal Securities Index", # Benchmark for SUB
+  NA, # Benchmark for TBIL
+  "ICE BofAML U.S. Corporate & High Yield Index", # Benchmark for TDTT
+  NA, # Benchmark for TFI
+  "ICE BofAML U.S. Corporate & High Yield Index", # Benchmark for TFLO
+  "ICE BofA 15+ Year US Treasury Index", # Benchmark for TIP
+  "ICE AMT-Free California Municipal Index", # Benchmark for TLH
+  "ICE BofA 1-5 Year AAA US Corporate Index", # Benchmark for TLT
+  "ICE BofA US Municipal Securities Index", # Benchmark for TMF
+  "ICE BofA 9-12 Month US Treasury Index", # Benchmark for USFR
+  "ICE BofA 1-5 Year AAA US Corporate Index", # Benchmark for USHY
+  "ICE BofA US Convertible Preferred Index", # Benchmark for USIG
+  "ICE BofA 5-7 Year AAA US Corporate Index", # Benchmark for VCIT
+  "ICE BofA 0-1 Year AAA-A US Corporate Index", # Benchmark for VCLT
+  NA, # Benchmark for VCSH
+  "ICE BofA 5-7 Year US Inflation-Linked Treasury Index", # Benchmark for VGIT
+  "ICE BofAML US Broad Market Index", # Benchmark for VGLT
+  "ICE BofA US Municipal High Yield Securities Index", # Benchmark for VGSH
+  "ICE BofA 0-1 Year AAA-A US Corporate Index", # Benchmark for VMBS
+  "ICE BofA US Municipal Securities Index", # Benchmark for VTEB
+  "ICE BofA 5-7 Year US Municipal Securities Index", # Benchmark for VTIP
+  "ICE BofA 5-7 Year AAA US Corporate Index" # Benchmark for VUSB
+  ),
+  ETF_Proxy = c("BND", "BND", "TLH", "SHY", "IGIB", "MUB", "IGSB", "IGSB", "MUB", "LQD",
+                "IEI", "SHY", NA, "SHV", "GOVT", "SHY", "SHY", NA, "IGSB", "IEI",
+                "TIP", "FLOT", "SHY", NA, "BIV", "STIP", "IEI", "SHY", "PFF", "TIP",
+                "HYG", "IGIB", "IGSB", "FLOT", "STIP", "HYG", "LQD", "SUB", NA, NA,
+                "IEI", "TLH", "IGSB", "BND", "TLH", "TLH", "BND", "IGIB", "SHV", "SHY",
+                "SHY", "SHV", "HYG", "VCLT", "IGIB", "BLV", "SHYG", "SJNK", NA, "SHV",
+                "PFF", "IEI", NA, "BIL", NA, "SUB", "CWB", "BND", "VMLUX", "BIV",
+                "IGSB", "SJNK", "HYG", "SHY", "BIL", "SHY", "HYD", "SHY", "SUB", NA,
+                "HYG", NA, "HYG", "TLH", "VCIT", "IGSB", "MUB", "SHY", "IGSB", "PFF",
+                "IGIB", "BIL", NA, "TIP", "BND", "HYD", "BIL", "MUB", "TFI", "IGIB")
+)
+```
+
+```{r}
+# Remove na values
+etf_data <- na.omit(etf_data)
+```
+
+```{r}
+get_annual_return <- function(ticker, start_date, end_date) {
+  tryCatch({
+    data <- getSymbols(ticker, src = "yahoo", from = start_date, to = end_date, auto.assign = FALSE)
+    if (NROW(data) == 0) {
+      return(NA)  # Return NA if no data is available
+    } else {
+      return_data <- dailyReturn(Cl(data), type = 'log')
+      annual_return <- prod(1 + return_data) - 1
+      return(annual_return)
+    }
+  }, error = function(e) NA)  # Return NA in case of error
+}
+
+start_date <- as.Date("2015-01-01")
+end_date <- as.Date("2015-12-31")
+
+# Calculate performance
+performance_results <- sapply(etf_data$ETF_Ticker, function(ticker) {
+  etf_return <- get_annual_return(ticker, start_date, end_date)
+  proxy_return <- get_annual_return(etf_data[etf_data$ETF_Ticker == ticker, "ETF_Proxy"], start_date, end_date)
+
+  if (is.na(etf_return) || is.na(proxy_return)) {
+    return(NA)
+  } else {
+    return(ifelse(etf_return >= proxy_return, 1, 0))
+  }
+})
+
+etf_data$Performance_Comparison <- performance_results
+# Remove na values
+etf_data <- na.omit(etf_data)
+
+# Result
+print(etf_data)
+```
+Append the new measures Benchmark, and remove the data not list in 2025
+```{r}
+
+result_df[0]
+etf_data
+Benchmark = c(row.names(result_df))
+count1 = 1
+for (i in etf_data$ETF_Ticker){
+  index = which(Benchmark == i)
+  Benchmark[index] = etf_data$Performance_Comparison[count1]
+  count1 = count1 + 1
+  print(etf_data$Performance_Comparison[count1])
+}
+Benchmark = as.numeric(Benchmark)
+result_df$Benchmark = Benchmark
+result_df
+
+colnames(asset_returns_daily_xts)
+result_df1 = dplyr::filter(result_df, rownames(result_df) %in% colnames(asset_returns_daily_xts))
+result_df = result_df1 
+```
+
+With the scores for all measures calculated. We then apply our adjusted risk weight for each of type of portfolio we are aiming for.
+HRHR -- High Risk, High Return
+
+MRMR -- Mid Risk, Mid Return
+
+LRLR -- Low Risk, Low Return
+
+```{r}
+
+
+result_df$sum_Pure_Returns = rowSums(result_df[,c("Expense.Ratio","Benchmark","Dividend.Yield..Anually...","Mean Net Cash Flow")],na.rm=TRUE) 
+              
+result_df$sum_Risk_Adjusted_Return = 
+rowSums(result_df[,c("Mean SharpeRatio","Mean Sortino Ratio")],na.rm=TRUE) 
+
+result_df$Volatility =               
+rowSums(result_df[,c("Mean MaxDrawdown","Omega" ,"Mean VaR" , "Mean Expected Shortfall")],na.rm=TRUE) 
+
+result_df$Diversification =
+rowSums(result_df[,c("ESG.Score..x.10." , "HHI" , "X..of.holdings")],na.rm=TRUE)
+
+result_df$sum_HRHR = 1.25*result_df$sum_Pure_Returns + result_df$sum_Risk_Adjusted_Return  + 0.75*result_df$Volatility + result_df$Diversification
+
+result_df$sum_MRMR = 0.875*result_df$sum_Pure_Returns + 1.5 * result_df$sum_Risk_Adjusted_Return  + 0.875*result_df$Volatility + result_df$Diversification
+
+result_df$sum_LRLR = 0.75*result_df$sum_Pure_Returns + result_df$sum_Risk_Adjusted_Return  + 1.25*result_df$Volatility + result_df$Diversification
+```
+
+
+```{r}
+quantile(result_df$sum_HRHR,0.75)
+class(quantile(result_df$sum_HRHR,0.75))
+class(result_df$sum_HRHR[1])
+quantile(result_df$sum_MRMR,0.75)
+quantile(result_df$sum_LRLR,0.75)
+
+result_df_HRHR = dplyr::filter(result_df, as.numeric(result_df$sum_HRHR) >= quantile(result_df$sum_HRHR,0.75))
+result_df_HRHR
+result_df_MRMR = dplyr::filter(result_df, as.numeric(result_df$sum_MRMR) >= quantile(result_df$sum_MRMR,0.75))
+result_df_MRMR
+result_df_LRLR = dplyr::filter(result_df, as.numeric(result_df$sum_LRLR) >= quantile(result_df$sum_LRLR,0.75))
+result_df_LRLR
+```
+

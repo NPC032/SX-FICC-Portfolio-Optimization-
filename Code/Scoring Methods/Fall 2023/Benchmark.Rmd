@@ -1,0 +1,187 @@
+---
+title: "Benchmark"
+author: "Taryn Li"
+date: "`r Sys.Date()`"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+# install.packages("quantmod")
+# install.packages("dplyr")
+library(quantmod)
+library(dplyr)
+```
+
+```{r}
+etf_data <- data.frame(
+  ETF_Ticker = c("AGG", "ANGL", "BBAG", "BIL", "BILS", "BIV", "BKLN", "BLV", "BND", "BSCN",
+                 "BSCO", "BSCP", "BSCQ", "BSV", "CMF", "CWB", "EAGG", "EDV", "FLOT", "FLRN",
+                 "FMB", "FTSM", "GBIL", "GOVT", "GVI", "HYD", "HYG", "HYLB", "HYMB", "IBDO",
+                 "IBDP", "IBDQ", "IBDR", "IBTD", "IBTE", "ICSH", "IEF", "IEI", "IGIB", "IGSB",
+                 "ISTB", "ITM", "IUSB", "JMBS", "JMST", "JNK", "JPST", "LMBS", "LQD", "MBB",
+                 "MINT", "MUB", "PFF", "PFFD", "PGX", "PULS", "PZA", "SCHI", "SCHO", "SCHP",
+                 "SCHR", "SCHZ", "SGOV", "SHM", "SHV", "SHY", "SHYG", "SJNK", "SLQD", "SPAB",
+                 "SPHY", "SPIB", "SPTL", "SPMB", "SPSB", "SPTI", "SPTS", "STIP", "SUB", "TBIL",
+                 "TDTT", "TFI", "TFLO", "TIP", "TLH", "TLT", "TMF", "USFR", "USHY", "USIG",
+                 "VCIT", "VCLT", "VCSH", "VGIT", "VGLT", "VGSH", "VMBS", "VTEB", "VTIP", "VUSB"),
+  Segment_Benchmark = c(
+  "ICE BofAML US Broad Market Index", # Benchmark for AGG
+  "ICE BofAML US Broad Market Index", # Benchmark for ANGL
+  "ICE BofA 15+ Year US Treasury Index", # Benchmark for BBAG
+  "ICE BofA 9-12 Month US Treasury Index", # Benchmark for BIL
+  "ICE BofA 5-7 Year AAA US Corporate Index", # Benchmark for BILS
+  "ICE BofA US Municipal Securities Index", # Benchmark for BIV
+  "ICE BofA 1-5 Year AAA US Corporate Index", # Benchmark for BKLN
+  "ICE BofA 1-5 Year US Broad Market Index", # Benchmark for BLV
+  "ICE BofA US Municipal Securities Index", # Benchmark for BND
+  "ICE BofAML US Corporate Index", # Benchmark for BSCN
+  "ICE BofA 3-7 Year US Treasury Index", # Benchmark for BSCO
+  "ICE BofAML 1-3 Year US Treasury Index", # Benchmark for BSCP
+  NA, # Benchmark for BSCQ is not available
+  "ICE 0-1 Year US Corporate & Government Index", # Benchmark for BSV
+  "ICE BofAML US Treasury", # Benchmark for CMF
+  "ICE BofAML 1-3 Year US Treasury Index", # Benchmark for CWB
+  "ICE BofA 9-12 Month US Treasury Index", # Benchmark for EAGG
+  NA, # Benchmark for EDV is not available
+  "ICE BofA 1-5 Year AAA US Corporate Index", # Benchmark for FLOT
+  "ICE BofA 3-7 Year US Treasury Index", # Benchmark for FLRN
+  "ICE BofAML US Inflation-Linked Treasury Index", # Benchmark for FMB
+  "ICE BofA US Floating Rate Treasury Index", # Benchmark for FTSM
+  "ICE BofA 9-12 Month US Treasury Index", # Benchmark for GBIL
+  NA, # Benchmark for GOVT is not available
+  "ICE BofA 1-10 Year US Broad Market Index", # Benchmark for GVI
+  "ICE BofA 1-3 Year US Inflation-Linked Treasury Index", # Benchmark for HYD
+  "ICE BofA 3-7 Year US Treasury Index", # Benchmark for HYG
+  "ICE BofAML 1-3 Year US Treasury Index", # Benchmark for HYLB
+  "ICE BofA US Convertible Preferred Index", # Benchmark for HYMB
+  "ICE BofAML US Inflation-Linked Treasury Index", # Benchmark for IBDO
+  "ICE BofAML U.S. Corporate & High Yield Index", # Benchmark for IBDP
+  "ICE BofA 5-7 Year AAA US Corporate Index", # Benchmark for IBDQ
+  "ICE BofA 1-5 Year US Broad Market Index", # Benchmark for IBDR
+  "ICE BofA US Floating Rate Treasury Index", # Benchmark for IBTD
+  "ICE BofA 1-3 Year US Inflation-Linked Treasury Index", # Benchmark for IBTE
+  "ICE BofAML U.S. Corporate & High Yield Index", # Benchmark for ICSH
+  "ICE BofAML US Corporate Index", # Benchmark for IEF
+  "ICE BofA 1-3 Year AAA-AA US Municipal Securities Index", # Benchmark for IEI
+  NA, # Benchmark for IGIB is not available
+  NA, # Benchmark for IGSB is not available
+  "ICE BofA 3-7 Year US Treasury Index", # Benchmark for ISTB
+  "ICE BofA 15+ Year US Treasury Index", # Benchmark for ITM
+  "ICE BofA 1-5 Year AAA US Corporate Index", # Benchmark for IUSB
+  "ICE BofAML US Broad Market Index", # Benchmark for JMBS
+  "ICE BofA 15+ Year US Treasury Index", # Benchmark for JMST
+  "ICE BofA 15+ Year US Treasury Index", # Benchmark for JNK
+  "ICE BofAML US Broad Market Index", # Benchmark for JPST
+  "ICE BofA 5-7 Year AAA US Corporate Index", # Benchmark for LMBS
+  "ICE 0-1 Year US Corporate & Government Index", # Benchmark for LQD
+  "ICE BofA 9-12 Month US Treasury Index", # Benchmark for MBB
+  "ICE BofAML 1-3 Year US Treasury Index", # Benchmark for MINT
+  "ICE 0-1 Year US Corporate & Government Index", # Benchmark for MUB
+  "ICE BofAML U.S. Corporate & High Yield Index", # Benchmark for PFF
+  "ICE BofA 15+ Year AAA-A US Corporate Index", # Benchmark for PFFD
+  "ICE BofA 5-7 Year AAA US Corporate Index", # Benchmark for PGX
+  "ICE BofA 10+ Year US Broad Market Index", # Benchmark for PULS
+  "ICE BofA US Floating Rate High Yield Index", # Benchmark for PZA
+  "ICE BofA 0-3 Year US High Yield Index", # Benchmark for SCHI
+  NA, # Benchmark for SCHO is not available
+  "ICE 0-1 Year US Corporate & Government Index", # Benchmark for SCHP
+  "ICE BofA US Convertible Preferred Index", # Benchmark for SCHR
+  "ICE BofA 3-7 Year US Treasury Index", # Benchmark for SCHZ
+  NA, # Benchmark for SGOV is not available
+  "ICE BofA 0-1 Year AAA-A US Corporate Index", # Benchmark for SHM
+  NA, # Benchmark for SHV is not available
+  "ICE BofA 1-3 Year AAA-AA US Municipal Securities Index", # Benchmark for SHY
+  "ICE BofA US Convertible Index", # Benchmark for SHYG
+  "ICE BofAML US Broad Market Index", # Benchmark for SJNK
+  "ICE BofA 15+ Year US Municipal Securities Index", # Benchmark for SLQD
+  "ICE BofA 1-10 Year US Broad Market Index", # Benchmark for SPAB
+  "ICE BofA 1-5 Year AAA US Corporate Index", # Benchmark for SPHY
+  "ICE BofA 0-3 Year US High Yield Index", # Benchmark for SPIB
+  "ICE BofA 9-12 Month US Treasury Index", # Benchmark for SPTL
+  "ICE BofAML U.S. Corporate & High Yield Index", # Benchmark for SPMB
+  "ICE BofA 9-12 Month US Treasury Index", # Benchmark for SPSB
+  "ICE BofA 0-1 Year AAA-A US Corporate Index", # Benchmark for SPTI
+  "ICE BofA US Municipal High Yield Securities Index", # Benchmark for SPTS
+  "ICE BofA 9-12 Month US Treasury Index", # Benchmark for STIP
+  "ICE BofA 1-3 Year AAA-AA US Municipal Securities Index", # Benchmark for SUB
+  NA, # Benchmark for TBIL
+  "ICE BofAML U.S. Corporate & High Yield Index", # Benchmark for TDTT
+  NA, # Benchmark for TFI
+  "ICE BofAML U.S. Corporate & High Yield Index", # Benchmark for TFLO
+  "ICE BofA 15+ Year US Treasury Index", # Benchmark for TIP
+  "ICE AMT-Free California Municipal Index", # Benchmark for TLH
+  "ICE BofA 1-5 Year AAA US Corporate Index", # Benchmark for TLT
+  "ICE BofA US Municipal Securities Index", # Benchmark for TMF
+  "ICE BofA 9-12 Month US Treasury Index", # Benchmark for USFR
+  "ICE BofA 1-5 Year AAA US Corporate Index", # Benchmark for USHY
+  "ICE BofA US Convertible Preferred Index", # Benchmark for USIG
+  "ICE BofA 5-7 Year AAA US Corporate Index", # Benchmark for VCIT
+  "ICE BofA 0-1 Year AAA-A US Corporate Index", # Benchmark for VCLT
+  NA, # Benchmark for VCSH
+  "ICE BofA 5-7 Year US Inflation-Linked Treasury Index", # Benchmark for VGIT
+  "ICE BofAML US Broad Market Index", # Benchmark for VGLT
+  "ICE BofA US Municipal High Yield Securities Index", # Benchmark for VGSH
+  "ICE BofA 0-1 Year AAA-A US Corporate Index", # Benchmark for VMBS
+  "ICE BofA US Municipal Securities Index", # Benchmark for VTEB
+  "ICE BofA 5-7 Year US Municipal Securities Index", # Benchmark for VTIP
+  "ICE BofA 5-7 Year AAA US Corporate Index" # Benchmark for VUSB
+  ),
+  ETF_Proxy = c("BND", "BND", "TLH", "SHY", "IGIB", "MUB", "IGSB", "IGSB", "MUB", "LQD",
+                "IEI", "SHY", NA, "SHV", "GOVT", "SHY", "SHY", NA, "IGSB", "IEI",
+                "TIP", "FLOT", "SHY", NA, "BIV", "STIP", "IEI", "SHY", "PFF", "TIP",
+                "HYG", "IGIB", "IGSB", "FLOT", "STIP", "HYG", "LQD", "SUB", NA, NA,
+                "IEI", "TLH", "IGSB", "BND", "TLH", "TLH", "BND", "IGIB", "SHV", "SHY",
+                "SHY", "SHV", "HYG", "VCLT", "IGIB", "BLV", "SHYG", "SJNK", NA, "SHV",
+                "PFF", "IEI", NA, "BIL", NA, "SUB", "CWB", "BND", "VMLUX", "BIV",
+                "IGSB", "SJNK", "HYG", "SHY", "BIL", "SHY", "HYD", "SHY", "SUB", NA,
+                "HYG", NA, "HYG", "TLH", "VCIT", "IGSB", "MUB", "SHY", "IGSB", "PFF",
+                "IGIB", "BIL", NA, "TIP", "BND", "HYD", "BIL", "MUB", "TFI", "IGIB")
+)
+```
+
+```{r}
+# Remove na values
+etf_data <- na.omit(etf_data)
+```
+
+```{r}
+# Function to get annual return with NA for unavailable data
+get_annual_return <- function(ticker, start_date, end_date) {
+  tryCatch({
+    data <- getSymbols(ticker, src = "yahoo", from = start_date, to = end_date, auto.assign = FALSE)
+    if (NROW(data) == 0) {
+      return(NA)  # Return NA if no data is available
+    } else {
+      return_data <- dailyReturn(Cl(data), type = 'log')
+      annual_return <- prod(1 + return_data) - 1
+      return(annual_return)
+    }
+  }, error = function(e) NA)  # Return NA in case of error
+}
+
+start_date <- as.Date("2015-01-01")
+end_date <- as.Date("2022-12-31")
+
+# Calculate performance
+performance_results <- sapply(etf_data$ETF_Ticker, function(ticker) {
+  etf_return <- get_annual_return(ticker, start_date, end_date)
+  proxy_return <- get_annual_return(etf_data[etf_data$ETF_Ticker == ticker, "ETF_Proxy"], start_date, end_date)
+
+  if (is.na(etf_return) || is.na(proxy_return)) {
+    return(NA)
+  } else {
+    return(ifelse(etf_return >= proxy_return, 1, 0))
+  }
+})
+
+etf_data$Performance_Comparison <- performance_results
+# Remove na values
+etf_data <- na.omit(etf_data)
+
+# Result
+print(etf_data)
+```

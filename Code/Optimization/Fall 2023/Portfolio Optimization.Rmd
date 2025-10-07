@@ -1,0 +1,243 @@
+---
+title: "Portfolio Optimization"
+author: "Haoran Yan"
+date: "2023-11-30"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+#0. Import libraries
+
+```{r}
+library(robust)
+library(MASS)
+library(ggplot2)
+library(ggExtra)
+library(gplots)
+library(RConics)
+library(tidyr)
+library(tidyverse)
+library(readr)
+library(PortfolioAnalytics)
+library(ROI)
+library(ROI.plugin.quadprog)
+library(ROI.plugin.glpk)
+library(TTR)
+library(quantmod)
+library(PerformanceAnalytics)
+library(tidyquant)
+library(xts) 
+library(highcharter)
+library(purrr)
+library(dplyr)
+library(fredr)
+library(FSA)
+library(httr)
+library(pander)
+library(ggthemes)
+```
+
+
+# 1. Get the Return of desired ETFs
+
+```{r}
+# create a vector of stocks
+selected_etf1 = c("SUB", "BSV", "IGSB", "ISTB", "MBB", "MUB")
+
+# download prices and create returns from Adjusted Prices
+data1 = lapply(selected_etf1, FUN = function(x) {
+    ROC(Ad(getSymbols(x, from = "2015-01-01", to = "2022-12-31", auto.assign = FALSE)),
+        type = "discrete") * 100
+})  #%returns
+
+# convert to data frame
+ret1 = as.data.frame(do.call(merge, data1))
+# change columna names
+colnames(ret1) = gsub(".AX.Adjusted", "", colnames(ret1))
+# remove the first row of missing values
+ret1 = ret1[-1, ]
+# add dates column
+ret1 = data.frame(Date = as.Date(row.names(ret1)), ret1)
+row.names(ret1) = NULL
+# save the dataframe (not necessarily required, only for
+# reproducibility)
+saveRDS(ret1, file = "port_ret.Rds")
+```
+
+Plot the data
+
+```{r}
+ret1 = readRDS("port_ret.Rds")
+head(ret1)
+```
+# 2. Plot the Returns
+
+```{r}
+# convert to long
+ret_long = pivot_longer(ret1, cols = -c(Date), values_to = "Return", names_to = "Stock")
+# plot
+
+port_p1 = ggplot(ret_long, aes(Date, Return, color = Stock)) + geom_path(stat = "identity") +
+    facet_grid(Stock ~ .) + theme_minimal() + labs(x = "Date", y = "Returns")
+port_p1  #covid crisis period is evident in the plot
+```
+
+# 3. Construct portfolio with random weights
+
+```{r}
+np1 = 200  #number of portfolios
+ret2 = ret1[, -1]  #excluding dates
+mu1 = colMeans(ret2)  #mean returns
+na1 = ncol(ret2)  #number of assets
+varc1 = cov(ret2)
+
+riskp1 = NULL  #vector to store risk
+retp1 = NULL  #vector to store returns
+# using loops here (not aiming for efficiency but demonstration)
+
+for (i in 1:np1) {
+    w = diff(c(0, sort(runif(na1 - 1)), 1))  # random weights
+    r1 = t(w) %*% mu1  #matrix multiplication
+    sd1 = t(w) %*% varc1 %*% w
+    retp1 = rbind(retp1, r1)
+    riskp1 = rbind(riskp1, sd1)
+}
+
+# create a data frame of risk and return
+d_p1 = data.frame(Ret = retp1, Risk = riskp1)
+# simple plot
+plot(d_p1$Risk, d_p1$Ret, xlab = "Risk", ylab = "Return", main = "Frontier Portfolios",
+    col = "blue")
+```
+
+```{r}
+library(ggplot2)
+# first layer
+p1 = ggplot(d_p1, aes(Risk, Ret, colour = Ret))
+# scatter plot
+p1 = p1 + geom_point()
+# scatter plot with density and identified port risk return (highest
+# lowest returns and min risk)
+p1 + geom_point() + geom_hline(yintercept = c(max(d_p1$Ret), median(d_p1$Ret),
+    min(d_p1$Ret)), colour = c("darkgreen", "darkgray", "darkred"), size = 1) +
+    geom_vline(xintercept = d_p1[(d_p1$Risk == min(d_p1$Risk)), ][, 2]) +
+    labs(colour = "Portfolio Return", x = "Portfolio Risk", y = "Portfolio Return",
+        title = "Random Feasible Portfolios") + theme_bw()
+```
+
+# 4. Optimize Portfolios
+
+## Random
+
+```{r}
+library(PortfolioAnalytics)
+# initialise with asset names uses time series data
+data_p2 = zoo(ret1[, -1], order.by = as.Date(ret1$Date))
+# create specification
+port = portfolio.spec(assets = c(colnames(data_p2)))
+
+# add long only constraint
+port = add.constraint(portfolio = port, type = "long_only")
+
+# add full investment contraint
+port = add.constraint(portfolio = port, type = "full_investment")
+
+# objective: minimise risk
+port_rnd = add.objective(portfolio = port, type = "risk", name = "StdDev")
+
+# objective: maximise return
+port_rnd = add.objective(portfolio = port_rnd, type = "return", name = "mean")
+
+# 1. optimise random portfolios
+
+rand_p = optimize.portfolio(R = data_p2, portfolio = port_rnd, optimize_method = "random",
+    trace = TRUE, search_size = 1000)
+# plot
+rand_p
+chart.RiskReward(rand_p, risk.col = "StdDev", return.col = "mean", chart.assets = TRUE)  #also plots the equally weighted portfolio
+```
+## Minimum Risk
+
+```{r}
+port_msd = add.objective(portfolio = port, type = "risk", name = "StdDev")
+minvar1 = optimize.portfolio(R = data_p2, portfolio = port_msd, optimize_method = "ROI",
+    trace = TRUE)
+minvar1
+```
+
+```{r}
+# plot
+plot(minvar1, risk.col = "StdDev", main = "Mean Variance Portfolio", chart.assets = TRUE)
+```
+## Plot Efficient Frontier
+
+```{r}
+# efficient frontier
+minvar_ef = create.EfficientFrontier(R = data_p2, portfolio = port_msd,
+    type = "mean-StdDev")
+chart.EfficientFrontier(minvar_ef, match.col = "StdDev", type = "l", tangent.line = FALSE,
+    chart.assets = TRUE)
+```
+
+
+```{r}
+library(fPortfolio)
+data_p2 = as.timeSeries(data_p2)
+pspec = portfolioSpec()  #initial specification
+
+setNFrontierPoints(pspec) = 500  #random portfolios for the efficient frontier
+
+eff_front2 = portfolioFrontier(data_p2)  #strategy
+plot(eff_front2, c(1, 2, 4, 5, 6))
+```
+
+```{r}
+tailoredFrontierPlot(eff_front2, sharpeRatio = FALSE, risk = "Sigma")
+```
+
+## Weights Plot
+
+```{r}
+# weights
+weightsPlot(eff_front2)
+```
+# 5. Given targeted return
+```{r}
+(minvar2 = minvariancePortfolio(data_p2))
+```
+```{r}
+mu = mean(colMeans(data_p2))  #target return
+setTargetReturn(pspec) = mu
+(eff_port2 = efficientPortfolio(data_p2, pspec))
+```
+
+# 6. Max-Sharpe Portfolio
+
+```{r}
+# create specification
+pspec3 = portfolioSpec()
+setRiskFreeRate(pspec3) = 0.00
+setNFrontierPoints(pspec3) = 50
+# create efficient frontier
+eff_front4 = portfolioFrontier(data_p2, spec = pspec3, constraints = "LongOnly")
+
+# find the tangency port
+tgport1 = tangencyPortfolio(data = data_p2, spec = pspec3, constraints = "LongOnly")
+# create frontier plot
+
+
+frontierPlot(eff_front4, pch = 1, auto = FALSE, xlim = c(0, 0.5), ylim = c(0,
+    0.02))  #custom x and y limits
+minvariancePoints(object = eff_front4, auto = FALSE, col = "red", pch = 20)  #add min variance port
+tangencyPoints(object = eff_front4, col = "blue", pch = 20)  #add tangency port
+tangencyLines(object = tgport1, col = "darkblue")  #add tangency portfolio line
+grid()
+```
+
+```{r}
+print(tgport1)
+```
+

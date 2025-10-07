@@ -1,0 +1,263 @@
+---
+title: "Portfolio Optimization(Trading View) Haoran"
+author: "Haoran Yan"
+date: "2024-01-23"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+#0. Import libraries
+
+```{r}
+library(robust)
+library(MASS)
+library(ggplot2)
+library(ggExtra)
+library(gplots)
+library(RConics)
+library(tidyr)
+library(tidyverse)
+library(readr)
+library(PortfolioAnalytics)
+library(ROI)
+library(ROI.plugin.quadprog)
+library(ROI.plugin.glpk)
+library(TTR)
+library(quantmod)
+library(PerformanceAnalytics)
+library(tidyquant)
+library(xts) 
+library(highcharter)
+library(purrr)
+library(dplyr)
+library(fredr)
+library(FSA)
+library(httr)
+library(pander)
+library(ggthemes)
+```
+
+#1. Select three groups of ETFs
+
+Select the ETFs based on scoring rule and risk adjusted weights. Here are the ETFs:
+
+```{r}
+ETF_chosen_2014
+#123
+HRHR_2014etfs = ETF_chosen_2014$HRHR
+MRMR_2014etfs = ETF_chosen_2014$MRMR
+LRLR_2014etfs = ETF_chosen_2014$LRLR
+HRHR_2014etfs
+```
+# ---------------------------------------------------
+# 2. Define functions for calculationl
+
+## a) Pull the daily returns for one specific year and specific ETFs, return a data frame
+```{r}
+One_year_daily_return <- function(ETFs, year) {
+  year = as.character(year)
+  ETF_yearly_return <- asset_returns_cleaned_list[[year]][,ETFs]
+  return(ETF_yearly_return) 
+}
+```
+
+
+```{r}
+View(One_year_daily_return(HRHR_2014etfs, 2014))
+
+colSums(is.na(One_year_daily_return(HRHR_2014etfs, 2014)))
+```
+
+## b) Calculate the GMV weights based on return of the previous period
+
+```{r}
+# data = One_year_daily_return(HRHR_2014etfs, 2014)
+# Consider cov.mcd for this
+
+GMV_weights <- function(data){
+  
+  Sigma_inv1 <- solve(cov.mcd(data)$cov, tol = 1e-43) # manually set a tolerance rate
+  one_n <- rep(1,ncol(data))
+  GMV_weights1 <- Sigma_inv1%*%one_n/(t(one_n)%*%Sigma_inv1%*%one_n)[1]
+
+  return(GMV_weights1)
+}
+
+```
+
+
+## c) Calculate the GMV monthly weights and the daily weighted/updated return in a year
+
+```{r}
+ETFs = HRHR_2014etfs
+year = 2014
+ETF_2014_return <- One_year_daily_return(ETFs, year)
+initial_weights = GMV_weights(ETF_2014_return)
+
+yearly_return = One_year_daily_return(ETFs, 2015)
+
+month = 1
+
+```
+
+
+```{r}
+year = 2015
+GMV_monthly_weights_and_returns <- function(ETFs, year, initial_weights) {
+  
+  current_yearly_return = One_year_daily_return(ETFs, year)
+  
+  previous_yearly_return = One_year_daily_return(ETFs, year-1)
+  
+  months <- unique(month(row.names(current_yearly_return)))
+  
+  current_weights <- initial_weights # weights for January
+  weights_df <- as.data.frame(initial_weights)
+  portfolio_return <- data.frame()
+    
+for (month in months) {
+  
+  # get the return for each month 
+  current_monthly_data <- current_yearly_return[month(row.names(current_yearly_return)) == month, ] 
+  
+  # Get the portfolio return 
+  portfolio_return <- current_monthly_data * matrix(current_weights, nrow = nrow(current_monthly_data), ncol = ncol(current_monthly_data), byrow = TRUE)
+  
+  one_year_window_data <- rbind(previous_yearly_return[month(row.names(previous_yearly_return)) > month, ],current_yearly_return[month(row.names(current_yearly_return)) <= month, ])
+  
+  GMV_weights1 = GMV_weights(monthly_data)
+  
+  colnames(weights_df)[month] <- paste(year,as.character(month))
+  weights_df <- cbind(weights_df, GMV_weights)
+  #colnames(weights_df)[month] <- paste(year,as.character(month))
+  
+  current_weights <- GMV_weights
+  
+}
+  
+  weights_df <- weights_df[,-13] # exclude the last weights calculated based on Dec.
+  colnames(portfolio_return)[1] <- "Date"
+  weights_and_returns = list(weights_df, portfolio_return)
+  return (weights_and_returns)
+}
+```
+
+
+
+
+
+```{r}
+for (i in 1:11){
+  
+  GMV_rolling <- rbind(GMV_total_returns2016[-month(GMV_total_returns2016$Date) != i, ],GMV_total_returns2017[month(GMV_total_returns2017$Date) == i, ])
+  VaR_rolling <- VaR(GMV_rolling)
+  colnames(VaR_rolling) = "VaR"
+  GMV_VaR <- rbind(GMV_VaR,VaR_rolling)
+  rownames(GMV_VaR)[i+1] <- i+1
+}
+
+# GMV
+daily_return_2014 <- One_year_daily_return(ETFs, 2014)
+GMV_start_weights_2015 = GMV_weights(daily_return_2014)
+
+GMV_2015 <- GMV_monthly_weights_and_returns(ETFs, 2015, GMV_start_weights_2015)
+GMV_monthly_weights2015 <- GMV_2015[[1]]
+GMV_portfolio_returns2015 <- GMV_2015[[2]]
+
+# Tangency
+Tangency_start_weights_2015 = Tangency_weights(daily_return_2014)
+
+# rf = 0.02
+Tangency_2015 <- Tangency_monthly_weights_and_returns(ETFs, 2015, Tangency_start_weights_2015)
+Tangency_monthly_weights2015 <- Tangency_2015[[1]]
+Tangency_portfolio_returns2015 <- Tangency_2015[[2]]
+View(Tangency_updated_returns2015)
+```
+# --------------------------------------------------------------------
+# 4. Visualizations
+
+
+## a) Efficient Frontier 
+
+
+
+```{r}
+# create 1000 portfolio weights (omegas)
+  x_weights <- seq(from = 0, to = 1, length.out = 100)
+# create a data.table that contains the weights for the two assets
+  two_assets <- data.frame(wx = x_weights, wy = 1 - x_weights)
+  wx <- two_assets$wx
+  wy <- two_assets$wy
+  
+  r_t <- rowSums(Tangency_updated_returns2015)
+  r_gmv <- rowSums(GMV_portfolio_returns2015)
+  df <- data.frame(cbind(r_gmv, r_t))
+  colnames(df) <- c("x", "y")
+  # I) expected returns for the two assets
+  er_x <- mean(df$x) 
+  er_y <- mean(df$y)
+  
+  
+  # II) risk (standard deviation) as a risk measure
+  sd_x <- sd(df$x)
+  sd_y <- sd(df$y)
+  # III) covariance
+  cov_xy <- cov(df$x, df$y)
+  # calculate the expected returns and standard deviations for the 1000 possible portfolios
+
+  two_assets[paste0("er_p",year)] <- wx * er_x + wy * er_y
+  two_assets[paste0("sd_p",year)] <- sqrt(wx^2 * sd_x^2 + wy^2 * sd_y^2 + 2 * wx * wy * cov_xy)
+```
+
+
+
+```{r}
+# create 1000 portfolio weights (omegas)
+  x_weights <- seq(from = -2, to = 2, length.out = 100)
+# create a data.table that contains the weights for the two assets
+  two_assets <- data.frame(wx = x_weights, wy = 1 - x_weights)
+  wx <- two_assets$wx
+  wy <- two_assets$wy
+
+for (year in 2016:2022){
+  r_t <- rowSums((get(paste0("Tangency_updated_returns",year)))[,-1]) # 252 returns # change to returns
+  r_gmv <- rowSums((get(paste0("GMV_updated_returns",year)))[,-1])
+  df <- data.frame(cbind(r_gmv, r_t))
+  
+  colnames(df) <- c("x", "y")
+# calculate the necessary values:
+# I) expected returns for the two assets
+  
+  er_x <- mean(df$x) 
+  er_y <- mean(df$y)
+  
+# II) risk (standard deviation) as a risk measure
+  sd_x <- sd(df$x)
+  sd_y <- sd(df$y)
+# III) covariance
+  cov_xy <- cov(df$x, df$y)
+# calculate the expected returns and standard deviations for the 1000 possible portfolios
+
+  two_assets["mean"] <- wx * er_x + wy * er_y
+  two_assets["sd"] <- sqrt(wx^2 * sd_x^2 + wy^2 * sd_y^2 + 2 * wx * wy * cov_xy)
+  
+}
+
+#colSums(get(paste0("Tangency_updated_returns",2016))[,-1])
+  View(two_assets)
+```
+
+```{r}
+ggplot() + geom_point(data = two_assets, aes(x = sd, y = mean))+
+
+  labs(x = "Target Risk", y ="Target Return")
+=======
+>>>>>>> 5b5e9c3b8117d095731d2ab75d908a2efc50af25
+```
+
+
+
+

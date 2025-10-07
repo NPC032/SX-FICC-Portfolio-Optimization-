@@ -1,0 +1,446 @@
+---
+title: "Portfolio Optimization(Trading View) Haoran"
+author: "Haoran Yan"
+date: "2024-01-23"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+#0. Import libraries
+
+```{r}
+library(robust)
+library(MASS)
+library(ggplot2)
+library(ggExtra)
+library(gplots)
+library(RConics)
+library(tidyr)
+library(tidyverse)
+library(readr)
+library(PortfolioAnalytics)
+library(ROI)
+library(ROI.plugin.quadprog)
+library(ROI.plugin.glpk)
+library(TTR)
+library(quantmod)
+library(PerformanceAnalytics)
+library(tidyquant)
+library(xts) 
+library(highcharter)
+library(purrr)
+library(dplyr)
+library(fredr)
+library(FSA)
+library(httr)
+library(pander)
+library(ggthemes)
+source("~/GitHub/296Project/Code/Source Functions/Optimization Functions.R")
+```
+
+#1. Select three groups of ETFs
+
+Select the ETFs based on scoring rule and risk adjusted weights. Here are the ETFs:
+
+```{r}
+ETF_chosen_2014
+
+HRHR_2014etfs = ETF_chosen_2014$HRHR
+MRMR_2014etfs = ETF_chosen_2014$MRMR
+LRLR_2014etfs = ETF_chosen_2014$LRLR
+HRHR_2014etfs
+```
+# ---------------------------------------------------
+# 2. Define functions for calculation
+
+## a) Pull the daily returns for one specific year and specific ETFs, return a data frame
+```{r}
+One_year_daily_return <- function(ETFs, year) {
+  year = as.character(year)
+  ETF_yearly_return <- asset_returns_cleaned_list[[year]][,ETFs]
+  return(ETF_yearly_return) 
+}
+```
+
+
+```{r}
+View(One_year_daily_return(HRHR_2014etfs, 2014))
+
+colSums(is.na(One_year_daily_return(HRHR_2014etfs, 2014)))
+```
+
+## b) Calculate the GMV weights based on return of the previous period
+
+```{r}
+# data = One_year_daily_return(HRHR_2014etfs, 2014)
+# Consider cov.mcd for this
+
+GMV_weights <- function(data){
+  
+  Sigma_inv1 <- solve(cov.mcd(data)$cov, tol = 1e-43) # manually set a tolerance rate
+  one_n <- rep(1,ncol(data))
+  GMV_weights1 <- Sigma_inv1%*%one_n/(t(one_n)%*%Sigma_inv1%*%one_n)[1]
+
+  return(GMV_weights1)
+}
+
+
+GMV_weights_no_mcd <- function(data){
+  
+  Sigma_inv1 <- solve(cov(data), tol = 1e-43) # manually set a tolerance rate
+  one_n <- rep(1,ncol(data))
+  GMV_weights1 <- Sigma_inv1%*%one_n/(t(one_n)%*%Sigma_inv1%*%one_n)[1]
+
+  return(GMV_weights1)
+}
+```
+
+Take one year with covariance mcd and normal covariance, (h-index, Fronbenius norm, dot product for eigenvectors etc). t-SNE, projection of the data. Plot the latent map. Maybe Sharpe Ratio.
+
+## c) Calculate the GMV monthly weights and the daily weighted/updated return in a year
+
+```{r}
+
+library(Rtsne)
+ETFs = get_top_etf(2014)$HRHR
+year = 2014
+ETF_2014_return <- One_year_daily_return(ETFs, year)
+
+```
+
+
+```{r}
+generate_covariances <- function(ETFs, year) {
+  current_yearly_return = One_year_daily_return(ETFs, year)
+  previous_yearly_return = One_year_daily_return(ETFs, year-1)
+  
+  cov_mcd_lis = list()
+  cov_no_mcd_lis = list()
+  
+  for (i in 1:(nrow(current_yearly_return)-1)) {
+    one_year_window_data = rbind(
+      previous_yearly_return[i:nrow(previous_yearly_return), ],
+      current_yearly_return[1:i-1, ]
+    )
+    
+    cov_mcd = cov.mcd(one_year_window_data)$cov
+    cov_no_mcd = cov(one_year_window_data)
+    
+    cov_mcd_lis[[i]] = cov_mcd
+    cov_no_mcd_lis[[i]] = cov_no_mcd
+  }
+  
+
+  return(list(cov_mcd_lis = cov_mcd_lis, cov_no_mcd_lis = cov_no_mcd_lis))
+}
+
+
+```
+
+Covariance check 
+
+```{r}
+ETFs = get_top_etf(2014)$HRHR
+#results <- generate_covariances(ETFs, 2015)
+cov_mcd_lis_2015 <- (results$cov_mcd_lis)
+cov_no_mcd_lis_2015 <- (results$cov_no_mcd_lis)
+```
+
+```{r}
+leading_eigenvectors_normal <- list()
+leading_eigenvectors_mcd <- list()
+
+# Compute leading eigenvectors for each method
+for (i in seq_along(cov_no_mcd_lis_2015)) {
+    pca_normal <- prcomp(cov_no_mcd_lis_2015[[i]], scale. = FALSE)
+    pca_mcd <- prcomp(cov_mcd_lis_2015[[i]], scale. = FALSE)
+    
+    # Store the leading two eigenvectors
+    leading_eigenvectors_normal[[i]] <- pca_normal$rotation[, 1:2]
+    leading_eigenvectors_mcd[[i]] <- pca_mcd$rotation[, 1:2]
+}
+
+```
+
+```{r}
+leading_eigenvectors_normal[[1]]
+```
+
+```{r}
+angles <- numeric(length(leading_eigenvectors_normal))
+
+for (i in seq_along(leading_eigenvectors_normal)) {
+    vec1_normal <- leading_eigenvectors_normal[[i]][, 1]
+    vec1_mcd <- leading_eigenvectors_mcd[[i]][, 1]
+    
+    vec2_normal <- leading_eigenvectors_normal[[i]][, 2]
+    vec2_mcd <- leading_eigenvectors_mcd[[i]][, 2]
+    
+    angle1 <- acos(sum(vec1_normal * vec1_mcd) / (sqrt(sum(vec1_normal^2)) * sqrt(sum(vec1_mcd^2))))
+    angle2 <- acos(sum(vec2_normal * vec2_mcd) / (sqrt(sum(vec2_normal^2)) * sqrt(sum(vec2_mcd^2))))
+    angles[i] <- mean(c(angle1, angle2))
+}
+
+angles_deg <- angles * (180 / pi)
+
+plot(angles_deg, type = 'o', col = 'blue', xlab = 'Sliding Window Index', ylab = 'Angle (Degrees)',
+     main = 'Angle Between Leading Eigenvectors of Normal and MCD Covariance Estimates')
+
+```
+```{r}
+angles_between_methods_first <- numeric(length(leading_eigenvectors_normal))
+angles_between_methods_second <- numeric(length(leading_eigenvectors_normal))
+
+for (i in seq_along(leading_eigenvectors_normal)) {
+    # First leading eigenvector
+    vec_normal_first <- leading_eigenvectors_normal[[i]][, 1]  # First leading eigenvector from normal
+    vec_mcd_first <- leading_eigenvectors_mcd[[i]][, 1]  # First leading eigenvector from MCD
+    
+    # Second leading eigenvector
+    vec_normal_second <- leading_eigenvectors_normal[[i]][, 2]  # Second leading eigenvector from normal
+    vec_mcd_second <- leading_eigenvectors_mcd[[i]][, 2]  # Second leading eigenvector from MCD
+    
+    # Calculate angle between the first eigenvectors of normal and MCD
+    cos_theta_first <- sum(vec_normal_first * vec_mcd_first) / (sqrt(sum(vec_normal_first^2)) * sqrt(sum(vec_mcd_first^2)))
+    angle_first <- acos(cos_theta_first)
+    
+    angles_between_methods_first[i] <- angle_first * (180 / pi) 
+    
+    # Calculate angle between the second eigenvectors of normal and MCD
+    cos_theta_second <- sum(vec_normal_second * vec_mcd_second) / (sqrt(sum(vec_normal_second^2)) * sqrt(sum(vec_mcd_second^2)))
+    angle_second <- acos(cos_theta_second)
+    
+    angles_between_methods_second[i] <- angle_second * (180 / pi)  
+}
+
+# Plot the angles for the first leading eigenvectors
+plot(angles_between_methods_first, type = 'o', col = 'blue', xlab = 'Sliding Window Index', ylab = 'Angle (Degrees)',
+     main = 'Angle Between First Leading Eigenvectors Across Methods')
+
+# Plot the angles for the second leading eigenvectors
+plot(angles_between_methods_second, type = 'o', col = 'red', xlab = 'Sliding Window Index', ylab = 'Angle (Degrees)',
+     main = 'Angle Between Second Leading Eigenvectors Across Methods')
+
+
+```
+
+
+
+
+A time series of one-year window of covariance calculated by sample and MCD. SVD take the leading eigenvectors from sample covariance and MCD respectively, angle. 
+
+
+
+
+```{r}
+initial_weights = GMV_weights(ETF_2014_return)
+initial_weights_no_mcd = GMV_weights_no_mcd(ETF_2014_return)
+
+
+yearly_return = One_year_daily_return(ETFs, 2015)
+
+month = 1
+
+```
+
+
+```{r}
+GMV_monthly_weights_and_returns <- function(ETFs, year, initial_weights) {
+  
+  current_yearly_return = One_year_daily_return(ETFs, year)
+  
+  previous_yearly_return = One_year_daily_return(ETFs, year-1)
+  
+  months <- unique(month(row.names(current_yearly_return)))
+  
+  current_weights <- initial_weights # weights for January
+  weights_df <- as.data.frame(initial_weights)
+  portfolio_return <- data.frame()
+    
+for (month in months[1:11]) {
+  
+  one_year_window_data <- rbind(previous_yearly_return[month(row.names(previous_yearly_return)) > month, ],current_yearly_return[month(row.names(current_yearly_return)) <= month, ])
+  
+  next_month_GMV_weights = GMV_weights(one_year_window_data)
+  
+  weights_df <- cbind(weights_df, next_month_GMV_weights)
+  
+}
+  colnames(weights_df) <- c(1:12) # weights used in that month
+  
+  expanded_months <- month(rownames(current_yearly_return))
+  # Extract the relevant columns from weights_df based on the months
+  selected_weights <- t(weights_df[, expanded_months])
+  # Multiply each column of current_yearly_return by the corresponding element in selected_weights
+  portfolio_return <- selected_weights * current_yearly_return
+  
+  row.names(portfolio_return) <- row.names(current_yearly_return) 
+  
+  weights_and_returns = list(weights_df, portfolio_return)
+  return (weights_and_returns)
+}
+```
+
+## d) Calculate the Tangency weights based on return of the previous period
+
+```{r}
+Tangency_weights <- function(data, rf = 0.00){
+  Sigma_inv <- solve(cov.mcd(data)$cov, tol = 1e-43) # manually set a tolerance rate
+  mu <- colMeans(data)
+  riskfree_rate <- rep(rf, length(mu))
+  tangency_weights <- Sigma_inv%*%(mu - riskfree_rate)/(t(rep(1,length(mu))%*%Sigma_inv%*%(mu - riskfree_rate)))[1]
+  return(tangency_weights)
+}
+```
+
+## e) Calculate the Tangency monthly weights and the daily weighted/updated return for a year
+
+```{r}
+Tangency_monthly_weights_and_returns <- function(ETFs, year, initial_weights, rf = 0) {
+  current_yearly_return = One_year_daily_return(ETFs, year)
+  
+  previous_yearly_return = One_year_daily_return(ETFs, year-1)
+  
+  months <- unique(month(row.names(current_yearly_return)))
+  
+  current_weights <- initial_weights # weights for January
+  weights_df <- as.data.frame(initial_weights)
+  portfolio_return <- data.frame()
+    
+for (month in months[1:11]) {
+  
+  one_year_window_data <- rbind(previous_yearly_return[month(row.names(previous_yearly_return)) > month, ],current_yearly_return[month(row.names(current_yearly_return)) <= month, ])
+  
+  next_month_Tangency_weights = Tangency_weights(one_year_window_data)
+  
+  weights_df <- cbind(weights_df, next_month_Tangency_weights)
+  
+}
+  colnames(weights_df) <- c(1:12) # weights used in that month
+  
+  expanded_months <- month(rownames(current_yearly_return))
+  # Extract the relevant columns from weights_df based on the months
+  selected_weights <- t(weights_df[, expanded_months])
+  # Multiply each column of current_yearly_return by the corresponding element in selected_weights
+  portfolio_return <- selected_weights * current_yearly_return
+  
+  row.names(portfolio_return) <- row.names(current_yearly_return) 
+  
+  weights_and_returns = list(weights_df, portfolio_return)
+  return (weights_and_returns)
+}
+```
+
+# --------------------------------------------------------------------
+# 3. Construct the weights and returns from 2016-2022
+
+
+```{r}
+Get_portfolio_weights_and_returns <- function(ETFs_group = "HRHR", year, rf = 0){
+  ETFs = get_top_etf(year-1)[[ETFs_group]]
+  if (year == 2015){
+    daily_return <- One_year_daily_return(ETFs, year-1)
+  }
+  else{
+    previous_ETFs <- get_top_etf(year-2)[[ETFs_group]]
+    difference_names <- setdiff(ETFs, previous_ETFs)
+    updated_ETFs <- previous_ETFs
+    updated_ETFs[!(updated_ETFs %in% ETFs)] <- difference_names
+    ETFs <- updated_ETFs
+    daily_return <- One_year_daily_return(ETFs, year)
+  }
+    
+    GMV_start_weights = GMV_weights(daily_return)
+    GMV <- GMV_monthly_weights_and_returns(ETFs, year, GMV_start_weights)
+    GMV_monthly_weights <- GMV[[1]]
+    GMV_portfolio_returns <- GMV[[2]]
+
+    # Tangency
+    Tangency_start_weights = Tangency_weights(daily_return)
+    Tangency <- Tangency_monthly_weights_and_returns(ETFs, year, 
+                                                          Tangency_start_weights, rf = rf)
+    Tangency_monthly_weights <- Tangency[[1]]
+    Tangency_portfolio_returns <- Tangency[[2]]
+  
+  weights_and_returns = list(GMV_monthly_weights, GMV_portfolio_returns, 
+                             Tangency_monthly_weights, Tangency_portfolio_returns)
+  return (weights_and_returns)
+}
+```
+
+## a) 2015-2022
+```{r}
+
+weights_returns_2015 <- Get_portfolio_weights_and_returns(year = 2015)
+weights_returns_2016 <- Get_portfolio_weights_and_returns(year = 2016)
+weights_returns_2017 <- Get_portfolio_weights_and_returns(year = 2017)
+weights_returns_2018 <- Get_portfolio_weights_and_returns(year = 2018)
+weights_returns_2019 <- Get_portfolio_weights_and_returns(year = 2019)
+weights_returns_2020 <- Get_portfolio_weights_and_returns(year = 2020)
+weights_returns_2021 <- Get_portfolio_weights_and_returns(year = 2021)
+weights_returns_2022 <- Get_portfolio_weights_and_returns(year = 2022)
+
+weights_returns_2022[[1]] # GMV monthly weights
+weights_returns_2022[[2]] # GMV portfolio daily returns
+weights_returns_2022[[3]] # Tangency monthly weights
+weights_returns_2022[[4]] # Tangency portfolio daily returns
+
+weights_returns_2015[[1]] # GMV monthly weights
+weights_returns_2015[[2]] # GMV portfolio daily returns
+weights_returns_2015[[3]] # Tangency monthly weights
+weights_returns_2015[[4]] # Tangency portfolio daily returns
+```
+
+
+
+# --------------------------------------------------------------------
+# 4. Visualizations
+
+
+## a) Efficient Frontier 
+
+
+
+```{r}
+# create 1000 portfolio weights (omegas)
+  x_weights <- seq(from = -2, to = 6, length.out = 100)
+# create a data.table that contains the weights for the two assets
+  two_assets <- data.frame(wx = x_weights, wy = 1 - x_weights)
+  wx <- two_assets$wx
+  wy <- two_assets$wy
+  
+  r_t <- rowSums(weights_returns_2022[[4]] )
+  r_gmv <- rowSums(weights_returns_2022[[2]] )
+  df <- data.frame(cbind(r_gmv, r_t))
+  colnames(df) <- c("x", "y")
+  # I) expected returns for the two assets
+  er_x <- mean(df$x) 
+  er_y <- mean(df$y)
+  
+  
+  # II) risk (standard deviation) as a risk measure
+  sd_x <- sd(df$x)
+  sd_y <- sd(df$y)
+  # III) covariance
+  cov_xy <- cov(df$x, df$y)
+  # calculate the expected returns and standard deviations for the 1000 possible portfolios
+
+  two_assets["mean"] <- wx * er_x + wy * er_y
+  two_assets["sd"] <- sqrt(wx^2 * sd_x^2 + wy^2 * sd_y^2 + 2 * wx * wy * cov_xy)
+  
+```
+
+
+
+```{r}
+ggplot() + geom_point(data = two_assets, aes(x = sd, y = mean))+
+
+  labs(x = "Target Risk", y ="Target Return")
+```
+
+
+
+

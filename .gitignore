@@ -1,0 +1,7 @@
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+git config --global user.email "yemingxiao@ucsb.edu"
+git config --global user.name "Shawn Xiao"
+Code/Bond Ladders/~$Search.xlsx

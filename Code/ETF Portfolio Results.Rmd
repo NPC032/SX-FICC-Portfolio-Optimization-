@@ -1,0 +1,805 @@
+---
+title: "ETF Portfolio Results"
+author: "Ateeb Khan"
+date: "2024-01-30"
+output: pdf_document
+---
+
+# RUN ETF PORTFOLIO RESULTS FUNCTION.R  AND ETF PORTFOLIO PROJECT.RMD BEFORE THIS FILE
+
+# ETF PORTFOLIO RESULTS, INVOLVING FEES, DIVIDENDS, AND BENCHMARKS
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+# 0 Import libraries
+```{r}
+library(robust)
+library(MASS)
+library(ggplot2)
+library(ggExtra)
+library(gplots)
+library(RConics)
+library(tidyr)
+library(tidyverse)
+library(readr)
+library(PortfolioAnalytics)
+library(ROI)
+library(ROI.plugin.quadprog)
+library(ROI.plugin.glpk)
+library(TTR)
+library(quantmod)
+library(PerformanceAnalytics)
+library(tidyquant)
+library(xts) 
+library(highcharter)
+library(purrr)
+library(dplyr)
+library(fredr)
+library(FSA)
+library(httr)
+library(pander)
+library(ggthemes)
+library(lubridate)
+library(forecast)
+library(scales)
+```
+
+# get weights from previous file
+# weights for HRHR
+```{r}
+HRHR_weights_returns_2015 <- Get_portfolio_weights_and_returns(year = 2015, ETFs_group = "HRHR")
+HRHR_weights_returns_2016 <- Get_portfolio_weights_and_returns(year = 2016, ETFs_group = "HRHR")
+HRHR_weights_returns_2017 <- Get_portfolio_weights_and_returns(year = 2017, ETFs_group = "HRHR")
+HRHR_weights_returns_2018 <- Get_portfolio_weights_and_returns(year = 2018, ETFs_group = "HRHR")
+HRHR_weights_returns_2019 <- Get_portfolio_weights_and_returns(year = 2019, ETFs_group = "HRHR")
+HRHR_weights_returns_2020 <- Get_portfolio_weights_and_returns(year = 2020, ETFs_group = "HRHR")
+HRHR_weights_returns_2021 <- Get_portfolio_weights_and_returns(year = 2021, ETFs_group = "HRHR")
+HRHR_weights_returns_2022 <- Get_portfolio_weights_and_returns(year = 2022, ETFs_group = "HRHR")
+```
+
+# weights for MRMR
+```{r}
+MRMR_weights_returns_2015 <- Get_portfolio_weights_and_returns(year = 2015, ETFs_group = "MRMR")
+MRMR_weights_returns_2016 <- Get_portfolio_weights_and_returns(year = 2016, ETFs_group = "MRMR")
+MRMR_weights_returns_2017 <- Get_portfolio_weights_and_returns(year = 2017, ETFs_group = "MRMR")
+MRMR_weights_returns_2018 <- Get_portfolio_weights_and_returns(year = 2018, ETFs_group = "MRMR")
+MRMR_weights_returns_2019 <- Get_portfolio_weights_and_returns(year = 2019, ETFs_group = "MRMR")
+MRMR_weights_returns_2020 <- Get_portfolio_weights_and_returns(year = 2020, ETFs_group = "MRMR")
+MRMR_weights_returns_2021 <- Get_portfolio_weights_and_returns(year = 2021, ETFs_group = "MRMR")
+MRMR_weights_returns_2022 <- Get_portfolio_weights_and_returns(year = 2022, ETFs_group = "MRMR")
+```
+
+# weights for LRLR
+```{r}
+LRLR_weights_returns_2015 <- Get_portfolio_weights_and_returns(year = 2015, ETFs_group = "LRLR")
+LRLR_weights_returns_2016 <- Get_portfolio_weights_and_returns(year = 2016, ETFs_group = "LRLR")
+LRLR_weights_returns_2017 <- Get_portfolio_weights_and_returns(year = 2017, ETFs_group = "LRLR")
+LRLR_weights_returns_2018 <- Get_portfolio_weights_and_returns(year = 2018, ETFs_group = "LRLR")
+LRLR_weights_returns_2019 <- Get_portfolio_weights_and_returns(year = 2019, ETFs_group = "LRLR")
+LRLR_weights_returns_2020 <- Get_portfolio_weights_and_returns(year = 2020, ETFs_group = "LRLR")
+LRLR_weights_returns_2021 <- Get_portfolio_weights_and_returns(year = 2021, ETFs_group = "LRLR")
+LRLR_weights_returns_2022 <- Get_portfolio_weights_and_returns(year = 2022, ETFs_group = "LRLR")
+```
+
+# 1. ETF PORTFOLIO RESULTS WITH FEES AND DIVIDNEDS
+
+#1.a Import weights for every year and adjust date format
+```{r}
+HRHR_weights_2015 <-get_yearly_weights(HRHR_weights_returns_2015[1], 2015)
+HRHR_weights_2016 <-get_yearly_weights(HRHR_weights_returns_2016[1], 2016)
+HRHR_weights_2017 <-get_yearly_weights(HRHR_weights_returns_2017[1], 2017)
+HRHR_weights_2018 <-get_yearly_weights(HRHR_weights_returns_2018[1], 2018)
+HRHR_weights_2019 <-get_yearly_weights(HRHR_weights_returns_2019[1], 2019)
+HRHR_weights_2020 <-get_yearly_weights(HRHR_weights_returns_2020[1], 2020)
+HRHR_weights_2021 <-get_yearly_weights(HRHR_weights_returns_2021[1], 2021)
+HRHR_weights_2022 <-get_yearly_weights(HRHR_weights_returns_2022[1], 2022)
+
+MRMR_weights_2015 <-get_yearly_weights(MRMR_weights_returns_2015[1], 2015)
+MRMR_weights_2016 <-get_yearly_weights(MRMR_weights_returns_2016[1], 2016)
+MRMR_weights_2017 <-get_yearly_weights(MRMR_weights_returns_2017[1], 2017)
+MRMR_weights_2018 <-get_yearly_weights(MRMR_weights_returns_2018[1], 2018)
+MRMR_weights_2019 <-get_yearly_weights(MRMR_weights_returns_2019[1], 2019)
+MRMR_weights_2020 <-get_yearly_weights(MRMR_weights_returns_2020[1], 2020)
+MRMR_weights_2021 <-get_yearly_weights(MRMR_weights_returns_2021[1], 2021)
+MRMR_weights_2022 <-get_yearly_weights(MRMR_weights_returns_2022[1], 2022)
+
+LRLR_weights_2015 <-get_yearly_weights(LRLR_weights_returns_2015[1], 2015)
+LRLR_weights_2016 <-get_yearly_weights(LRLR_weights_returns_2016[1], 2016)
+LRLR_weights_2017 <-get_yearly_weights(LRLR_weights_returns_2017[1], 2017)
+LRLR_weights_2018 <-get_yearly_weights(LRLR_weights_returns_2018[1], 2018)
+LRLR_weights_2019 <-get_yearly_weights(LRLR_weights_returns_2019[1], 2019)
+LRLR_weights_2020 <-get_yearly_weights(LRLR_weights_returns_2020[1], 2020)
+LRLR_weights_2021 <-get_yearly_weights(LRLR_weights_returns_2021[1], 2021)
+LRLR_weights_2022 <-get_yearly_weights(LRLR_weights_returns_2022[1], 2022)
+```
+
+
+#1.b Combine weights in one dataframe, add one more column with 0s for 2023-01
+```{r}
+HRHR_list_of_weights <- list(HRHR_weights_2015,HRHR_weights_2016,HRHR_weights_2017,HRHR_weights_2018,HRHR_weights_2019,HRHR_weights_2020,HRHR_weights_2021,HRHR_weights_2022)
+HRHR_combined_weights <-convert_and_combine_weights(HRHR_list_of_weights)
+
+MRMR_list_of_weights <- list(MRMR_weights_2015,MRMR_weights_2016,MRMR_weights_2017,MRMR_weights_2018,MRMR_weights_2019,MRMR_weights_2020,MRMR_weights_2021,MRMR_weights_2022)
+MRMR_combined_weights <-convert_and_combine_weights(MRMR_list_of_weights)
+
+LRLR_list_of_weights <- list(LRLR_weights_2015,LRLR_weights_2016,LRLR_weights_2017,LRLR_weights_2018,LRLR_weights_2019,LRLR_weights_2020,LRLR_weights_2021,LRLR_weights_2022)
+LRLR_combined_weights <-convert_and_combine_weights(LRLR_list_of_weights)
+
+HRHR_combined_weights
+MRMR_combined_weights
+LRLR_combined_weights
+```
+
+
+# 1.b case where we had uniform weights
+```{r}
+HRHR_uniform_combined_weights <- uniform_weights(HRHR_combined_weights)
+MRMR_uniform_combined_weights <- uniform_weights(MRMR_combined_weights)
+LRLR_uniform_combined_weights <- uniform_weights(LRLR_combined_weights)
+```
+
+
+# 1.b case where we didnt adjust weights every month. weights would be the first weight of the month throughout the year
+```{r}
+HRHR_combined_weights_no_month_adjust <- adjust_weights(HRHR_combined_weights)
+MRMR_combined_weights_no_month_adjust <- adjust_weights(MRMR_combined_weights)
+LRLR_combined_weights_no_month_adjust <- adjust_weights(LRLR_combined_weights)
+```
+
+
+#1.c find daily returns for ETFs needed for all years and reshape dataframe
+```{r}
+HRHR_daily_returns <-get_daily_returns(asset_returns_cleaned_list, HRHR_combined_weights)
+MRMR_daily_returns <-get_daily_returns(asset_returns_cleaned_list, MRMR_combined_weights)
+LRLR_daily_returns <-get_daily_returns(asset_returns_cleaned_list, LRLR_combined_weights)
+```
+
+
+#1.d get monthly returns by adding a 1 to all daily returns then multiply all daily returns for a month for each ETF
+```{r}
+HRHR_monthly_returns <-get_monthly_returns(HRHR_daily_returns)
+MRMR_monthly_returns <-get_monthly_returns(MRMR_daily_returns)
+LRLR_monthly_returns <-get_monthly_returns(LRLR_daily_returns)
+```
+
+
+#1.e get the annual dividend yields and rearrange dataframe
+```{r}
+name <- Sys.info()[["user"]]
+address <- paste0("/Users/",name,"/Documents/GitHub/296Project/Code/Data")
+setwd(address)
+```
+
+```{r}
+# historical dividend yield data taken from ycharts.com
+div_yield <- read.csv("Data/annual_dividend_yield.csv")
+
+HRHR_div_yield <- get_div_yield(div_yield,HRHR_combined_weights)
+MRMR_div_yield <- get_div_yield(div_yield,MRMR_combined_weights)
+LRLR_div_yield <- get_div_yield(div_yield,LRLR_combined_weights)
+```
+
+
+# case if we had no dividend payments 
+```{r}
+HRHR_div_yield_no_div <- HRHR_div_yield %>%
+  mutate_if(is.numeric, function(x) 0)
+
+MRMR_div_yield_no_div <- MRMR_div_yield %>%
+  mutate_if(is.numeric, function(x) 0)
+
+LRLR_div_yield_no_div <- LRLR_div_yield %>%
+  mutate_if(is.numeric, function(x) 0)
+```
+
+
+#1.f find investment, investment returns, fees, and dividends for each ETF every month
+```{r}
+HRHR_results<- get_investments_returns_fees_dividends(HRHR_combined_weights,.001, 500000000,HRHR_monthly_returns, HRHR_div_yield)
+
+MRMR_results<- get_investments_returns_fees_dividends(MRMR_combined_weights,.001, 500000000,MRMR_monthly_returns, MRMR_div_yield)
+
+LRLR_results<- get_investments_returns_fees_dividends(LRLR_combined_weights,.001, 500000000,LRLR_monthly_returns, LRLR_div_yield)
+
+# NO MONTHLY RE-ADJUSTMENT
+HRHR_results_no_month_adjust<- get_investments_returns_fees_dividends2(HRHR_combined_weights_no_month_adjust,.001, 500000000,HRHR_monthly_returns, HRHR_div_yield)
+
+MRMR_results_no_month_adjust<- get_investments_returns_fees_dividends2(MRMR_combined_weights_no_month_adjust,.001, 500000000,MRMR_monthly_returns, MRMR_div_yield)
+
+LRLR_results_no_month_adjust<- get_investments_returns_fees_dividends2(LRLR_combined_weights_no_month_adjust,.001, 500000000,LRLR_monthly_returns, LRLR_div_yield)
+
+# NO FEES
+HRHR_results_no_fees<- get_investments_returns_fees_dividends(HRHR_combined_weights,0, 500000000,HRHR_monthly_returns, HRHR_div_yield)
+
+MRMR_results_no_fees<- get_investments_returns_fees_dividends(MRMR_combined_weights,0, 500000000,MRMR_monthly_returns, MRMR_div_yield)
+
+LRLR_results_no_fees<- get_investments_returns_fees_dividends(LRLR_combined_weights,0, 500000000,LRLR_monthly_returns, LRLR_div_yield)
+
+# NO DIVIDENDS
+HRHR_results_no_div<- get_investments_returns_fees_dividends(HRHR_combined_weights,.001, 500000000,HRHR_monthly_returns, HRHR_div_yield_no_div)
+
+MRMR_results_no_div<- get_investments_returns_fees_dividends(MRMR_combined_weights,.001, 500000000,MRMR_monthly_returns, MRMR_div_yield_no_div)
+
+LRLR_results_no_div<- get_investments_returns_fees_dividends(LRLR_combined_weights,.001, 500000000,LRLR_monthly_returns, LRLR_div_yield_no_div)
+
+# UNIFORM WEIGHTS
+HRHR_results_uniform_weights <- get_investments_returns_fees_dividends2(HRHR_uniform_combined_weights,.001, 500000000,HRHR_monthly_returns, HRHR_div_yield)
+
+MRMR_results_uniform_weights <- get_investments_returns_fees_dividends2(MRMR_uniform_combined_weights,.001, 500000000,MRMR_monthly_returns, MRMR_div_yield)
+
+LRLR_results_uniform_weights <- get_investments_returns_fees_dividends2(LRLR_uniform_combined_weights,.001, 500000000,LRLR_monthly_returns, LRLR_div_yield)
+```
+
+
+#1.g find the total investments, investment returns fees, and dividends for every month
+```{r}
+HRHR_portfolio <-get_portfolio_investments_returns_fees_dividends(HRHR_results$investments, HRHR_results$investment_returns, HRHR_results$fees, HRHR_results$dividends)
+
+MRMR_portfolio <-get_portfolio_investments_returns_fees_dividends(MRMR_results$investments, MRMR_results$investment_returns, MRMR_results$fees, MRMR_results$dividends)
+
+LRLR_portfolio <-get_portfolio_investments_returns_fees_dividends(LRLR_results$investments, LRLR_results$investment_returns, LRLR_results$fees, LRLR_results$dividends)
+
+# NO MONTHLY RE-ADJUSTMENT
+HRHR_portfolio_no_month_adjust <-get_portfolio_investments_returns_fees_dividends(HRHR_results_no_month_adjust$investments, HRHR_results_no_month_adjust$investment_returns, HRHR_results_no_month_adjust$fees, HRHR_results_no_month_adjust$dividends)
+
+MRMR_portfolio_no_month_adjust <-get_portfolio_investments_returns_fees_dividends(MRMR_results_no_month_adjust$investments, MRMR_results_no_month_adjust$investment_returns, MRMR_results_no_month_adjust$fees, MRMR_results_no_month_adjust$dividends)
+
+LRLR_portfolio_no_month_adjust <-get_portfolio_investments_returns_fees_dividends(LRLR_results_no_month_adjust$investments, LRLR_results_no_month_adjust$investment_returns, LRLR_results_no_month_adjust$fees, LRLR_results_no_month_adjust$dividends)
+
+# NO FEES
+HRHR_portfolio_no_fees <-get_portfolio_investments_returns_fees_dividends(HRHR_results_no_fees$investments, HRHR_results_no_fees$investment_returns, HRHR_results_no_fees$fees, HRHR_results_no_fees$dividends)
+
+MRMR_portfolio_no_fees <-get_portfolio_investments_returns_fees_dividends(MRMR_results_no_fees$investments, MRMR_results_no_fees$investment_returns, MRMR_results_no_fees$fees, MRMR_results_no_fees$dividends)
+
+LRLR_portfolio_no_fees <-get_portfolio_investments_returns_fees_dividends(LRLR_results_no_fees$investments, LRLR_results_no_fees$investment_returns, LRLR_results_no_fees$fees, LRLR_results_no_fees$dividends)
+
+# NO DIVIDENDS
+HRHR_portfolio_no_div <-get_portfolio_investments_returns_fees_dividends(HRHR_results_no_div$investments, HRHR_results_no_div$investment_returns, HRHR_results_no_div$fees, HRHR_results_no_div$dividends)
+
+MRMR_portfolio_no_div <-get_portfolio_investments_returns_fees_dividends(MRMR_results_no_div$investments, MRMR_results_no_div$investment_returns, MRMR_results_no_div$fees, MRMR_results_no_div$dividends)
+
+LRLR_portfolio_no_div <-get_portfolio_investments_returns_fees_dividends(LRLR_results_no_div$investments, LRLR_results_no_div$investment_returns, LRLR_results_no_div$fees, LRLR_results_no_div$dividends)
+
+# UNIFORM WEIGHTS
+HRHR_portfolio_uniform_weights <-get_portfolio_investments_returns_fees_dividends(HRHR_results_uniform_weights$investments, HRHR_results_uniform_weights$investment_returns, HRHR_results_uniform_weights$fees, HRHR_results_uniform_weights$dividends)
+
+MRMR_portfolio_uniform_weights <-get_portfolio_investments_returns_fees_dividends(MRMR_results_uniform_weights$investments, MRMR_results_uniform_weights$investment_returns, MRMR_results_uniform_weights$fees, MRMR_results_uniform_weights$dividends)
+
+LRLR_portfolio_uniform_weights <-get_portfolio_investments_returns_fees_dividends(LRLR_results_uniform_weights$investments, LRLR_results_uniform_weights$investment_returns, LRLR_results_uniform_weights$fees, LRLR_results_uniform_weights$dividends)
+```
+
+
+#1.h find final capital and return at the end of our investment period and add to total capital over time
+```{r}
+HRHR_final_capital <- get_final_capital(HRHR_portfolio$portfolio_investment_returns,HRHR_portfolio$portfolio_dividends, HRHR_portfolio$portfolio_fees)
+HRHR_final_return <-get_final_return(HRHR_final_capital, 500000000)
+HRHR_portfolio_capital <- get_portfolio_capital(HRHR_portfolio$portfolio_investments,HRHR_final_capital)
+
+MRMR_final_capital <- get_final_capital(MRMR_portfolio$portfolio_investment_returns,MRMR_portfolio$portfolio_dividends, MRMR_portfolio$portfolio_fees)
+MRMR_final_return <-get_final_return(MRMR_final_capital, 500000000)
+MRMR_portfolio_capital <- get_portfolio_capital(MRMR_portfolio$portfolio_investments,MRMR_final_capital)
+
+LRLR_final_capital <- get_final_capital(LRLR_portfolio$portfolio_investment_returns,LRLR_portfolio$portfolio_dividends, LRLR_portfolio$portfolio_fees)
+LRLR_final_return <-get_final_return(LRLR_final_capital, 500000000)
+LRLR_portfolio_capital <- get_portfolio_capital(LRLR_portfolio$portfolio_investments,LRLR_final_capital)
+
+# NO MONTHLY RE-ADJUSTMENT 
+HRHR_final_capital_no_month_adjust <- get_final_capital(HRHR_portfolio_no_month_adjust$portfolio_investment_returns, HRHR_portfolio_no_month_adjust$portfolio_dividends, HRHR_portfolio_no_month_adjust$portfolio_fees)
+HRHR_final_return_no_month_adjust <-get_final_return(HRHR_final_capital_no_month_adjust, 500000000)
+HRHR_portfolio_capital_no_month_adjust <- get_portfolio_capital(HRHR_portfolio_no_month_adjust$portfolio_investments, HRHR_final_capital_no_month_adjust)
+
+MRMR_final_capital_no_month_adjust <- get_final_capital(MRMR_portfolio_no_month_adjust$portfolio_investment_returns, MRMR_portfolio_no_month_adjust$portfolio_dividends, MRMR_portfolio_no_month_adjust$portfolio_fees)
+MRMR_final_return_no_month_adjust <-get_final_return(MRMR_final_capital_no_month_adjust, 500000000)
+MRMR_portfolio_capital_no_month_adjust <- get_portfolio_capital(MRMR_portfolio_no_month_adjust$portfolio_investments, MRMR_final_capital_no_month_adjust)
+
+LRLR_final_capital_no_month_adjust <- get_final_capital(LRLR_portfolio_no_month_adjust$portfolio_investment_returns, LRLR_portfolio_no_month_adjust$portfolio_dividends, LRLR_portfolio_no_month_adjust$portfolio_fees)
+LRLR_final_return_no_month_adjust <-get_final_return(LRLR_final_capital_no_month_adjust, 500000000)
+LRLR_portfolio_capital_no_month_adjust <- get_portfolio_capital(LRLR_portfolio_no_month_adjust$portfolio_investments, LRLR_final_capital_no_month_adjust)
+
+# NO FEES
+HRHR_final_capital_no_fees <- get_final_capital(HRHR_portfolio_no_fees$portfolio_investment_returns, HRHR_portfolio_no_fees$portfolio_dividends, HRHR_portfolio_no_fees$portfolio_fees)
+HRHR_final_return_no_fees <-get_final_return(HRHR_final_capital_no_fees, 500000000)
+HRHR_portfolio_capital_no_fees <- get_portfolio_capital(HRHR_portfolio_no_fees$portfolio_investments, HRHR_final_capital_no_fees)
+
+MRMR_final_capital_no_fees <- get_final_capital(MRMR_portfolio_no_fees$portfolio_investment_returns, MRMR_portfolio_no_fees$portfolio_dividends, MRMR_portfolio_no_fees$portfolio_fees)
+MRMR_final_return_no_fees <-get_final_return(MRMR_final_capital_no_fees, 500000000)
+MRMR_portfolio_capital_no_fees <- get_portfolio_capital(MRMR_portfolio_no_fees$portfolio_investments, MRMR_final_capital_no_fees)
+
+LRLR_final_capital_no_fees <- get_final_capital(LRLR_portfolio_no_fees$portfolio_investment_returns, LRLR_portfolio_no_fees$portfolio_dividends, LRLR_portfolio_no_fees$portfolio_fees)
+LRLR_final_return_no_fees <-get_final_return(LRLR_final_capital_no_fees, 500000000)
+LRLR_portfolio_capital_no_fees <- get_portfolio_capital(LRLR_portfolio_no_fees$portfolio_investments, LRLR_final_capital_no_fees)
+
+# NO DIVIDNEDS
+HRHR_final_capital_no_div <- get_final_capital(HRHR_portfolio_no_div$portfolio_investment_returns, HRHR_portfolio_no_div$portfolio_dividends, HRHR_portfolio_no_div$portfolio_fees)
+HRHR_final_return_no_div <-get_final_return(HRHR_final_capital_no_div, 500000000)
+HRHR_portfolio_capital_no_div <- get_portfolio_capital(HRHR_portfolio_no_div$portfolio_investments, HRHR_final_capital_no_div)
+
+MRMR_final_capital_no_div <- get_final_capital(MRMR_portfolio_no_div$portfolio_investment_returns, MRMR_portfolio_no_div$portfolio_dividends, MRMR_portfolio_no_div$portfolio_fees)
+MRMR_final_return_no_div <-get_final_return(MRMR_final_capital_no_div, 500000000)
+MRMR_portfolio_capital_no_div <- get_portfolio_capital(MRMR_portfolio_no_div$portfolio_investments, MRMR_final_capital_no_div)
+
+LRLR_final_capital_no_div <- get_final_capital(LRLR_portfolio_no_div$portfolio_investment_returns, LRLR_portfolio_no_div$portfolio_dividends, LRLR_portfolio_no_div$portfolio_fees)
+LRLR_final_return_no_div <-get_final_return(LRLR_final_capital_no_div, 500000000)
+LRLR_portfolio_capital_no_div <- get_portfolio_capital(LRLR_portfolio_no_div$portfolio_investments, LRLR_final_capital_no_div)
+
+# UNIFORM WEIGHTS
+HRHR_final_capital_uniform_weights <- get_final_capital(HRHR_portfolio_uniform_weights$portfolio_investment_returns, HRHR_portfolio_uniform_weights$portfolio_dividends, HRHR_portfolio_uniform_weights$portfolio_fees)
+HRHR_final_return_uniform_weights <-get_final_return(HRHR_final_capital_uniform_weights, 500000000)
+HRHR_portfolio_capital_uniform_weights <- get_portfolio_capital(HRHR_portfolio_uniform_weights$portfolio_investments, HRHR_final_capital_uniform_weights)
+
+MRMR_final_capital_uniform_weights <- get_final_capital(MRMR_portfolio_uniform_weights$portfolio_investment_returns, MRMR_portfolio_uniform_weights$portfolio_dividends, MRMR_portfolio_uniform_weights$portfolio_fees)
+MRMR_final_return_uniform_weights <-get_final_return(MRMR_final_capital_uniform_weights, 500000000)
+MRMR_portfolio_capital_uniform_weights <- get_portfolio_capital(MRMR_portfolio_uniform_weights$portfolio_investments, MRMR_final_capital_uniform_weights)
+
+LRLR_final_capital_uniform_weights <- get_final_capital(LRLR_portfolio_uniform_weights$portfolio_investment_returns, LRLR_portfolio_uniform_weights$portfolio_dividends, LRLR_portfolio_uniform_weights$portfolio_fees)
+LRLR_final_return_uniform_weights <-get_final_return(LRLR_final_capital_uniform_weights, 500000000)
+LRLR_portfolio_capital_uniform_weights <- get_portfolio_capital(LRLR_portfolio_uniform_weights$portfolio_investments, LRLR_final_capital_uniform_weights)
+
+```
+
+
+# 1.h Table of final return and capital for all versions of portfolios
+```{r}
+# final return is %
+final_returns_all_versions <- data.frame(
+  Final_Return = c("portfolio", "no monthly adjustment", "no fees", "uniform weights"),
+  HRHR = c(HRHR_final_return*100, HRHR_final_return_no_month_adjust*100, HRHR_final_return_no_fees*100,HRHR_final_return_uniform_weights*100),
+  MRMR = c(MRMR_final_return*100, MRMR_final_return_no_month_adjust*100, MRMR_final_return_no_fees*100,MRMR_final_return_uniform_weights*100),
+  LRLR = c(LRLR_final_return*100, LRLR_final_return_no_month_adjust*100, LRLR_final_return_no_fees*100,LRLR_final_return_uniform_weights*100))
+final_returns_all_versions
+
+final_capital_all_versions <- data.frame(
+  Final_Capital = c("portfolio", "no monthly adjustment", "no fees", "uniform weights"),
+  HRHR = c(HRHR_final_capital, HRHR_final_capital_no_month_adjust, HRHR_final_capital_no_fees,HRHR_final_capital_uniform_weights),
+  MRMR = c(MRMR_final_capital, MRMR_final_capital_no_month_adjust, MRMR_final_capital_no_fees,MRMR_final_capital_uniform_weights),
+  LRLR = c(LRLR_final_capital, LRLR_final_capital_no_month_adjust, LRLR_final_capital_no_fees,LRLR_final_capital_uniform_weights))
+final_capital_all_versions
+```
+
+
+# 1.i use daily returns dataframe to get capital of ETF everyday and total capital over time and daily returns of portfolio
+```{r}
+HRHR_daily_capital <- get_daily_capital(HRHR_daily_returns, HRHR_results$investments)
+HRHR_portfolio_daily_capital <- get_portfolio_daily_capital(HRHR_daily_capital, HRHR_final_capital)
+HRHR_portfolio_daily_returns <-get_portfolio_daily_returns(HRHR_portfolio_daily_capital)
+
+MRMR_daily_capital <- get_daily_capital(MRMR_daily_returns, MRMR_results$investments)
+MRMR_portfolio_daily_capital <- get_portfolio_daily_capital(MRMR_daily_capital, MRMR_final_capital)
+MRMR_portfolio_daily_returns <-get_portfolio_daily_returns(MRMR_portfolio_daily_capital)
+
+LRLR_daily_capital <- get_daily_capital(LRLR_daily_returns, LRLR_results$investments)
+LRLR_portfolio_daily_capital <- get_portfolio_daily_capital(LRLR_daily_capital, LRLR_final_capital)
+LRLR_portfolio_daily_returns <-get_portfolio_daily_returns(LRLR_portfolio_daily_capital)
+
+
+# NO MONTHLY RE-ADJUSTMENT 
+HRHR_daily_capital_no_month_adjust <- get_daily_capital(HRHR_daily_returns, HRHR_results_no_month_adjust$investments)
+HRHR_portfolio_daily_capital_no_month_adjust <- get_portfolio_daily_capital(HRHR_daily_capital_no_month_adjust, HRHR_final_capital_no_month_adjust)
+HRHR_portfolio_daily_returns_no_month_adjust <-get_portfolio_daily_returns(HRHR_portfolio_daily_capital_no_month_adjust)
+
+MRMR_daily_capital_no_month_adjust <- get_daily_capital(MRMR_daily_returns, MRMR_results_no_month_adjust$investments)
+MRMR_portfolio_daily_capital_no_month_adjust <- get_portfolio_daily_capital(MRMR_daily_capital_no_month_adjust, MRMR_final_capital_no_month_adjust)
+MRMR_portfolio_daily_returns_no_month_adjust <-get_portfolio_daily_returns(MRMR_portfolio_daily_capital_no_month_adjust)
+
+LRLR_daily_capital_no_month_adjust <- get_daily_capital(LRLR_daily_returns, LRLR_results_no_month_adjust$investments)
+LRLR_portfolio_daily_capital_no_month_adjust <- get_portfolio_daily_capital(LRLR_daily_capital_no_month_adjust, LRLR_final_capital_no_month_adjust)
+LRLR_portfolio_daily_returns_no_month_adjust <-get_portfolio_daily_returns(LRLR_portfolio_daily_capital_no_month_adjust)
+
+
+# NO FEES
+HRHR_daily_capital_no_fees <- get_daily_capital(HRHR_daily_returns, HRHR_results_no_fees$investments)
+HRHR_portfolio_daily_capital_no_fees <- get_portfolio_daily_capital(HRHR_daily_capital_no_fees, HRHR_final_capital_no_fees)
+HRHR_portfolio_daily_returns_no_fees <-get_portfolio_daily_returns(HRHR_portfolio_daily_capital_no_fees)
+
+MRMR_daily_capital_no_fees <- get_daily_capital(MRMR_daily_returns, MRMR_results_no_fees$investments)
+MRMR_portfolio_daily_capital_no_fees <- get_portfolio_daily_capital(MRMR_daily_capital_no_fees, MRMR_final_capital_no_fees)
+MRMR_portfolio_daily_returns_no_fees <-get_portfolio_daily_returns(MRMR_portfolio_daily_capital_no_fees)
+
+LRLR_daily_capital_no_fees <- get_daily_capital(LRLR_daily_returns, LRLR_results_no_fees$investments)
+LRLR_portfolio_daily_capital_no_fees <- get_portfolio_daily_capital(LRLR_daily_capital_no_fees, LRLR_final_capital_no_fees)
+LRLR_portfolio_daily_returns_no_fees <-get_portfolio_daily_returns(LRLR_portfolio_daily_capital_no_fees)
+
+# NO DIVIDENDS
+HRHR_daily_capital_no_div <- get_daily_capital(HRHR_daily_returns, HRHR_results_no_div$investments)
+HRHR_portfolio_daily_capital_no_div <- get_portfolio_daily_capital(HRHR_daily_capital_no_div, HRHR_final_capital_no_div)
+HRHR_portfolio_daily_returns_no_div <-get_portfolio_daily_returns(HRHR_portfolio_daily_capital_no_div)
+
+MRMR_daily_capital_no_div <- get_daily_capital(MRMR_daily_returns, MRMR_results_no_div$investments)
+MRMR_portfolio_daily_capital_no_div <- get_portfolio_daily_capital(MRMR_daily_capital_no_div, MRMR_final_capital_no_div)
+MRMR_portfolio_daily_returns_no_div <-get_portfolio_daily_returns(MRMR_portfolio_daily_capital_no_div)
+
+LRLR_daily_capital_no_div <- get_daily_capital(LRLR_daily_returns, LRLR_results_no_div$investments)
+LRLR_portfolio_daily_capital_no_div <- get_portfolio_daily_capital(LRLR_daily_capital_no_div, LRLR_final_capital_no_div)
+LRLR_portfolio_daily_returns_no_div <-get_portfolio_daily_returns(LRLR_portfolio_daily_capital_no_div)
+
+# UNIFORM WEIGHTS
+HRHR_daily_capital_uniform_weights <- get_daily_capital(HRHR_daily_returns, HRHR_results_uniform_weights$investments)
+HRHR_portfolio_daily_capital_uniform_weights <- get_portfolio_daily_capital(HRHR_daily_capital_uniform_weights, HRHR_final_capital_uniform_weights)
+HRHR_portfolio_daily_returns_uniform_weights <-get_portfolio_daily_returns(HRHR_portfolio_daily_capital_uniform_weights)
+
+MRMR_daily_capital_uniform_weights <- get_daily_capital(MRMR_daily_returns, MRMR_results_uniform_weights$investments)
+MRMR_portfolio_daily_capital_uniform_weights <- get_portfolio_daily_capital(MRMR_daily_capital_uniform_weights, MRMR_final_capital_uniform_weights)
+MRMR_portfolio_daily_returns_uniform_weights <-get_portfolio_daily_returns(MRMR_portfolio_daily_capital_uniform_weights)
+
+LRLR_daily_capital_uniform_weights <- get_daily_capital(LRLR_daily_returns, LRLR_results_uniform_weights$investments)
+LRLR_portfolio_daily_capital_uniform_weights <- get_portfolio_daily_capital(LRLR_daily_capital_uniform_weights, LRLR_final_capital_uniform_weights)
+LRLR_portfolio_daily_returns_uniform_weights <-get_portfolio_daily_returns(LRLR_portfolio_daily_capital_uniform_weights)
+```
+
+
+# --------------------------------------------------------------------
+# 2. BENCHMARK RESULTS
+
+# 2.a import closing price and dividends data for benchmark and re-adjust date format
+```{r}
+# price take from tradingview.com and dividend yields taken from ycharts.com
+benchmark_price <- read.csv("Data/benchmark_TV_data.csv")
+benchmark_div_yield <- read.csv("Data/benchmark dividends.csv")
+
+benchmark_div_yield <- readjust_benchmark(benchmark_div_yield)
+benchmark_price <- readjust_benchmark(benchmark_price)
+```
+
+# view the dividend yield rates for every year
+```{r}
+benchmark_div_yield2 <- benchmark_div_yield[c(1, which(colSums(benchmark_div_yield[-1] != 0) > 0) + 1)]
+```
+
+
+# 2.b get daily returns and daily return multiplier
+```{r}
+benchmark_daily_returns<- get_benchmark_daily_returns(benchmark_price)
+benchmark_daily_returns_multiplier <- get_benchmark_daily_returns_multiplier(benchmark_daily_returns)
+```
+
+
+# 2.c get capital over time with dividends and fees paid. split into individual dataframes
+```{r}
+benchmark <- benchmark_results(benchmark_daily_returns_multiplier,benchmark_div_yield, 500000000, .001)
+benchmark
+
+benchmark$capital_2 <- benchmark$capital[,-1]
+ULST_daily_capital <- benchmark$capital_2[1, ]
+DIA_daily_capital <- benchmark$capital_2[2, ]
+SPY_daily_capital <- benchmark$capital_2[3, ]
+rownames(ULST_daily_capital) <- NULL
+rownames(DIA_daily_capital) <- NULL
+rownames(SPY_daily_capital) <- NULL
+
+benchmark$dividends_2 <- benchmark$dividends[,-1]
+ULST_yearly_dividends <- benchmark$dividends_2[1, ]
+rownames(ULST_yearly_dividends) <- NULL
+colnames(ULST_yearly_dividends) <- sub("...$", "", colnames(ULST_yearly_dividends))
+```
+
+
+# 2.d get final capital and returns
+```{r}
+benchmark_final_capital_and_return <-get_final_capital_and_return(benchmark$capital)
+benchmark_final_capital_and_return
+```
+
+
+# --------------------------------------------------------------------
+# 3. Visualizations
+
+
+# 3.a Time series plot of daily capital of each ETF and large positions
+```{r}
+HRHR_daily_capital_plot <- plot_daily_capital(HRHR_daily_capital)
+HRHR_daily_capital_large_positions <- plot_daily_capital_large_positions(HRHR_daily_capital)
+
+MRMR_daily_capital_plot <- plot_daily_capital(MRMR_daily_capital)
+MRMR_daily_capital_large_positions <- plot_daily_capital_large_positions(MRMR_daily_capital)
+
+LRLR_daily_capital_plot <- plot_daily_capital(LRLR_daily_capital)
+LRLR_daily_capital_large_positions <- plot_daily_capital_large_positions(LRLR_daily_capital)
+
+
+HRHR_daily_capital_plot
+HRHR_daily_capital_large_positions
+
+MRMR_daily_capital_plot
+MRMR_daily_capital_large_positions
+
+LRLR_daily_capital_plot
+LRLR_daily_capital_large_positions
+```
+
+
+# 3.b Time series plot of capital over time of our portfolio
+```{r}
+#plot_portfolio_daily_capital(HRHR_portfolio_daily_capital)
+#plot_portfolio_daily_capital(MRMR_portfolio_daily_capital)
+#plot_portfolio_daily_capital(LRLR_portfolio_daily_capital)
+
+plot_all_portfolio_daily_capital(HRHR_portfolio_daily_capital, MRMR_portfolio_daily_capital, LRLR_portfolio_daily_capital)
+
+
+# yearly plots
+#HRHR_portfolio_daily_capital_yearly <-plot_portfolio_daily_capital_yearly(HRHR_portfolio_daily_capital)
+#MRMR_portfolio_daily_capital_yearly <-plot_portfolio_daily_capital_yearly(MRMR_portfolio_daily_capital)
+#LRLR_portfolio_daily_capital_yearly <-plot_portfolio_daily_capital_yearly(LRLR_portfolio_daily_capital)
+
+plot_all_portfolio_daily_capital_yearly(HRHR_portfolio_daily_capital, MRMR_portfolio_daily_capital,LRLR_portfolio_daily_capital)
+```
+
+# 3.b Time series plot of capital over time if no monthly re-adjustment 
+```{r}
+# NO MONTHLY RE-ADJUSTMENT
+#plot_portfolio_daily_capital(HRHR_portfolio_daily_capital_no_month_adjust)
+#plot_portfolio_daily_capital(MRMR_portfolio_daily_capital_no_month_adjust)
+#plot_portfolio_daily_capital(LRLR_portfolio_daily_capital_no_month_adjust)
+
+plot_all_portfolio_daily_capital(HRHR_portfolio_daily_capital_no_month_adjust, MRMR_portfolio_daily_capital_no_month_adjust, LRLR_portfolio_daily_capital_no_month_adjust)
+
+# comparing plots to original portfolio
+plot_all_portfolio_daily_capital_vs_no_month_adjust(HRHR_portfolio_daily_capital, MRMR_portfolio_daily_capital, LRLR_portfolio_daily_capital, HRHR_portfolio_daily_capital_no_month_adjust, MRMR_portfolio_daily_capital_no_month_adjust, LRLR_portfolio_daily_capital_no_month_adjust )
+
+# compareing plots to ULST
+time_series_no_month_adjust_and_ULST<-get_time_series_no_month_adjust_and_ulst(HRHR_portfolio_daily_capital_no_month_adjust, MRMR_portfolio_daily_capital_no_month_adjust, LRLR_portfolio_daily_capital_no_month_adjust, ULST_daily_capital)
+plot_daily_capital_no_month_adjust_and_ULST(time_series_no_month_adjust_and_ULST)
+
+
+# yearly plots
+#plot_portfolio_daily_capital_yearly(HRHR_portfolio_daily_capital_no_month_adjust)
+#plot_portfolio_daily_capital_yearly(MRMR_portfolio_daily_capital_no_month_adjust)
+#plot_portfolio_daily_capital_yearly(LRLR_portfolio_daily_capital_no_month_adjust)
+
+#plot_all_portfolio_daily_capital_yearly(HRHR_portfolio_daily_capital_no_month_adjust, MRMR_portfolio_daily_capital_no_month_adjust,LRLR_portfolio_daily_capital_no_month_adjust)
+```
+
+
+# 3.b Time series plot of capital over time if no fees 
+```{r}
+# NO FEES
+#plot_portfolio_daily_capital(HRHR_portfolio_daily_capital_no_fees)
+#plot_portfolio_daily_capital(MRMR_portfolio_daily_capital_no_fees)
+#plot_portfolio_daily_capital(LRLR_portfolio_daily_capital_no_fees)
+
+#plot_all_portfolio_daily_capital(HRHR_portfolio_daily_capital_no_fees, MRMR_portfolio_daily_capital_no_fees, LRLR_portfolio_daily_capital_no_fees)
+
+# plots above with ULST
+time_series_no_fees_and_ULST<-get_time_series_no_fees_and_ulst(HRHR_portfolio_daily_capital_no_fees, MRMR_portfolio_daily_capital_no_fees, LRLR_portfolio_daily_capital_no_fees, ULST_daily_capital)
+plot_daily_capital_no_fees_and_ULST(time_series_no_fees_and_ULST)
+
+# comparing plots to original portfolio
+plot_all_portfolio_daily_capital_vs_no_fees(HRHR_portfolio_daily_capital, MRMR_portfolio_daily_capital, LRLR_portfolio_daily_capital, HRHR_portfolio_daily_capital_no_fees, MRMR_portfolio_daily_capital_no_fees, LRLR_portfolio_daily_capital_no_fees)
+
+
+# yearly plots
+#plot_portfolio_daily_capital_yearly(HRHR_portfolio_daily_capital_no_fees)
+#plot_portfolio_daily_capital_yearly(MRMR_portfolio_daily_capital_no_fees)
+#plot_portfolio_daily_capital_yearly(LRLR_portfolio_daily_capital_no_fees)
+
+#plot_all_portfolio_daily_capital_yearly(HRHR_portfolio_daily_capital_no_fees, MRMR_portfolio_daily_capital_no_fees,LRLR_portfolio_daily_capital_no_fees)
+```
+
+# 3.b Time series plot of capital over time if uniform weights 
+```{r}
+# UNIFORM WEIGHTS
+#plot_portfolio_daily_capital(HRHR_portfolio_daily_capital_uniform_weights)
+#plot_portfolio_daily_capital(MRMR_portfolio_daily_capital_uniform_weights)
+#plot_portfolio_daily_capital(LRLR_portfolio_daily_capital_uniform_weights)
+
+plot_all_portfolio_daily_capital(HRHR_portfolio_daily_capital_uniform_weights, MRMR_portfolio_daily_capital_uniform_weights, LRLR_portfolio_daily_capital_uniform_weights)
+
+# comparing plots to original portfolio
+plot_all_portfolio_daily_capital_vs_no_fees(HRHR_portfolio_daily_capital, MRMR_portfolio_daily_capital, LRLR_portfolio_daily_capital, HRHR_portfolio_daily_capital_uniform_weights, MRMR_portfolio_daily_capital_uniform_weights, LRLR_portfolio_daily_capital_uniform_weights)
+# no fees is unfiorm weights plots
+
+# yearly plots
+#plot_portfolio_daily_capital_yearly(HRHR_portfolio_daily_capital_uniform_weights)
+#plot_portfolio_daily_capital_yearly(MRMR_portfolio_daily_capital_uniform_weights)
+#plot_portfolio_daily_capital_yearly(LRLR_portfolio_daily_capital_uniform_weights)
+
+#plot_all_portfolio_daily_capital_yearly(HRHR_portfolio_daily_capital_uniform_weights, MRMR_portfolio_daily_capital_no_fees,LRLR_portfolio_daily_capital_uniform_weights)
+
+# "no fees" plots below should be changed to "uniform weights"
+```
+
+
+# 3.c histogram of dividends
+```{r}
+#plot_portfolio_dividends(HRHR_portfolio$portfolio_dividends)
+#plot_portfolio_dividends(MRMR_portfolio$portfolio_dividends)
+#plot_portfolio_dividends(LRLR_portfolio$portfolio_dividends)
+
+plot_all_portfolio_dividends(HRHR_portfolio$portfolio_dividends, MRMR_portfolio$portfolio_dividends, LRLR_portfolio$portfolio_dividends)
+
+# yearly
+#plot_yearly_dividends(HRHR_results$dividends)
+#plot_yearly_dividends(MRMR_results$dividends)
+#plot_yearly_dividends(LRLR_results$dividends)
+```
+
+
+# 3.d time series of fees for portfolio 
+```{r}
+#plot_portfolio_fees(HRHR_portfolio$portfolio_fees)
+#plot_portfolio_fees(MRMR_portfolio$portfolio_fees)
+#plot_portfolio_fees(LRLR_portfolio$portfolio_fees)
+
+plot_all_portfolio_fees(HRHR_portfolio$portfolio_fees, MRMR_portfolio$portfolio_fees, LRLR_portfolio$portfolio_fees)
+
+# each ETF
+plot_yearly_fees(HRHR_results$fees)
+plot_yearly_fees(MRMR_results$fees)
+plot_yearly_fees(LRLR_results$fees)
+```
+
+
+# 3.e time series of benchmark capital 
+```{r}
+plot_benchmark_capital(benchmark$capital)
+plot_all_benchmark_capital(benchmark$capital)
+```
+
+
+# 3.f plot of dividends for behcnmark and comparison of no monthly adjustment to ULST dividends
+```{r}
+plot_benchmark_dividends(benchmark$dividends)
+plot_ULST_and_no_month_adjust_dividends(ULST_yearly_dividends, HRHR_portfolio$portfolio_dividends, MRMR_portfolio$portfolio_dividends, LRLR_portfolio$portfolio_dividends)
+```
+
+
+# --------------------------------------------------------------------
+# extra
+
+# Heatmap of Presence of ETF in profile 
+```{r}
+plot_merged_ETFs2 <- function(group = "HRHR") {
+  # Extract ETF names from scores_2022
+  ETF_names <- scores_2022$ETF
+
+  # Create a dataframe with one column for ETF names
+  empty_dataframe <- data.frame(ETF = ETF_names, stringsAsFactors = FALSE)
+
+  # Add empty columns for each year from 2014 to 2022
+  for (year in 2014:2022) {
+    empty_dataframe[[as.character(year)]] <- 0
+  }
+  for (i in 2014:2022) {
+    # Check if group values in top_etf_XXXX are in empty_dataframe$ETF
+    group_values <- get(paste0("top_etf_", i))[[group]]
+    matching_ETF <- group_values %in% empty_dataframe$ETF
+    # Set corresponding cells in empty_dataframe to 1 where ETF names match
+    empty_dataframe[empty_dataframe$ETF %in% group_values, as.character(i)] <- ifelse(matching_ETF, 1, 0)
+  }
+  
+# Convert empty_dataframe to long format
+empty_dataframe_long <- melt(empty_dataframe[1:35,], id.vars = "ETF", variable.name = "Year", value.name = "Present")
+empty_dataframe_long$Year <- as.factor(empty_dataframe_long$Year) # Convert Year to a factor
+
+# Plot heatmap for the first half of ETFs
+p1 <- ggplot(data = empty_dataframe_long, aes(x = Year, y = as.character(ETF), fill = Present)) +
+  geom_tile() +
+  labs(x = "Year", y = "ETF", title = paste("Presence of ETF in Portfolio:", group)) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  scale_x_discrete(limits = as.character(2014:2022)) # Use discrete scale for years
+
+ empty_dataframe_long <- melt(empty_dataframe[36:70,], id.vars = "ETF", variable.name = "Year", value.name = "Present")
+empty_dataframe_long$Year <- as.factor(empty_dataframe_long$Year) # Convert Year to a factor
+
+  # Plot heatmap for the second half of ETFs
+p2 <- ggplot(data = empty_dataframe_long, aes(x = Year, y = as.character(ETF), fill = Present)) +
+  geom_tile() +
+  labs(x = "Year", y = "ETF", title = paste("Presence of ETF in Portfolio:", group)) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  scale_x_discrete(limits = as.character(2014:2022)) # Use discrete scale for years
+
+# Return the plot
+  return(list(p1, p2))
+}
+```
+
+```{r}
+plot_merged_ETFs2("HRHR")
+```
+
+```{r}
+plot_merged_ETFs2 <- function(group = "MRMR") {
+  # Extract ETF names from scores_2022
+  ETF_names <- scores_2022$ETF
+
+  # Create a dataframe with one column for ETF names
+  empty_dataframe <- data.frame(ETF = ETF_names, stringsAsFactors = FALSE)
+
+  # Add empty columns for each year from 2014 to 2022
+  for (year in 2014:2022) {
+    empty_dataframe[[as.character(year)]] <- 0
+  }
+  for (i in 2014:2022) {
+    # Check if group values in top_etf_XXXX are in empty_dataframe$ETF
+    group_values <- get(paste0("top_etf_", i))[[group]]
+    matching_ETF <- group_values %in% empty_dataframe$ETF
+    # Set corresponding cells in empty_dataframe to 1 where ETF names match
+    empty_dataframe[empty_dataframe$ETF %in% group_values, as.character(i)] <- ifelse(matching_ETF, 1, 0)
+  }
+  
+# Convert empty_dataframe to long format
+empty_dataframe_long <- melt(empty_dataframe[1:35,], id.vars = "ETF", variable.name = "Year", value.name = "Present")
+empty_dataframe_long$Year <- as.factor(empty_dataframe_long$Year) # Convert Year to a factor
+
+# Plot heatmap for the first half of ETFs
+p1 <- ggplot(data = empty_dataframe_long, aes(x = Year, y = as.character(ETF), fill = Present)) +
+  geom_tile() +
+  labs(x = "Year", y = "ETF", title = paste("Presence of ETF in Portfolio:", group)) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  scale_x_discrete(limits = as.character(2014:2022)) # Use discrete scale for years
+
+ empty_dataframe_long <- melt(empty_dataframe[36:70,], id.vars = "ETF", variable.name = "Year", value.name = "Present")
+empty_dataframe_long$Year <- as.factor(empty_dataframe_long$Year) # Convert Year to a factor
+
+  # Plot heatmap for the second half of ETFs
+p2 <- ggplot(data = empty_dataframe_long, aes(x = Year, y = as.character(ETF), fill = Present)) +
+  geom_tile() +
+  labs(x = "Year", y = "ETF", title = paste("Presence of ETF in Portfolio:", group)) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  scale_x_discrete(limits = as.character(2014:2022)) # Use discrete scale for years
+
+# Return the plot
+  return(list(p1, p2))
+}
+plot_merged_ETFs2("MRMR")
+
+```
+
+
+
+
+```{r}
+plot_merged_ETFs2 <- function(group = "LRLR") {
+  # Extract ETF names from scores_2022
+  ETF_names <- scores_2022$ETF
+
+  # Create a dataframe with one column for ETF names
+  empty_dataframe <- data.frame(ETF = ETF_names, stringsAsFactors = FALSE)
+
+  # Add empty columns for each year from 2014 to 2022
+  for (year in 2014:2022) {
+    empty_dataframe[[as.character(year)]] <- 0
+  }
+  for (i in 2014:2022) {
+    # Check if group values in top_etf_XXXX are in empty_dataframe$ETF
+    group_values <- get(paste0("top_etf_", i))[[group]]
+    matching_ETF <- group_values %in% empty_dataframe$ETF
+    # Set corresponding cells in empty_dataframe to 1 where ETF names match
+    empty_dataframe[empty_dataframe$ETF %in% group_values, as.character(i)] <- ifelse(matching_ETF, 1, 0)
+  }
+  
+# Convert empty_dataframe to long format
+empty_dataframe_long <- melt(empty_dataframe[1:35,], id.vars = "ETF", variable.name = "Year", value.name = "Present")
+empty_dataframe_long$Year <- as.factor(empty_dataframe_long$Year) # Convert Year to a factor
+
+# Plot heatmap for the first half of ETFs
+p1 <- ggplot(data = empty_dataframe_long, aes(x = Year, y = as.character(ETF), fill = Present)) +
+  geom_tile() +
+  labs(x = "Year", y = "ETF", title = paste("Presence of ETF in Portfolio:", group)) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  scale_x_discrete(limits = as.character(2014:2022)) # Use discrete scale for years
+
+ empty_dataframe_long <- melt(empty_dataframe[36:70,], id.vars = "ETF", variable.name = "Year", value.name = "Present")
+empty_dataframe_long$Year <- as.factor(empty_dataframe_long$Year) # Convert Year to a factor
+
+  # Plot heatmap for the second half of ETFs
+p2 <- ggplot(data = empty_dataframe_long, aes(x = Year, y = as.character(ETF), fill = Present)) +
+  geom_tile() +
+  labs(x = "Year", y = "ETF", title = paste("Presence of ETF in Portfolio:", group)) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  scale_x_discrete(limits = as.character(2014:2022)) # Use discrete scale for years
+
+# Return the plot
+  return(list(p1, p2))
+}
+plot_merged_ETFs2("LRLR")
+
+```

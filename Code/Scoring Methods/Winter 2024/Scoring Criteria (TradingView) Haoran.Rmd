@@ -1,0 +1,629 @@
+---
+title: "New Scoring Rule"
+author: "Haoran Yan"
+date: "2024-01-16"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# 1. Import Libraries and Dataset
+
+```{r}
+library(robust)
+library(MASS)
+library(ggplot2)
+library(ggExtra)
+library(gplots)
+library(RConics)
+library(tidyr)
+library(tidyverse)
+library(readr)
+library(PortfolioAnalytics)
+library(ROI)
+library(ROI.plugin.quadprog)
+library(ROI.plugin.glpk)
+library(TTR)
+library(quantmod)
+library(PerformanceAnalytics)
+library(tidyquant)
+library(xts) 
+library(highcharter)
+library(purrr)
+library(dplyr)
+library(fredr)
+library(FSA)
+library(httr)
+library(pander)
+library(ggthemes)
+library(ggfortify)
+library(imputeTS)
+library(naniar)
+```
+
+```{r cars}
+# the data has some repetition and two of the etf is invalid
+# Price data pull from trading-view in 1/18/2024 by Shawn Xiao
+name = Sys.info()[["user"]]
+setwd(paste0("C:/Users/",name,"/Documents/GitHub/296Project/Code"))
+data_TV <- read.csv(paste0("C:/Users/",name,"/Documents/GitHub/296Project/Code/Data/ETF_TV_data.csv")) 
+```
+
+```{r}
+length(unique(colnames(data_TV))) # 404
+# Remove the columns OHL
+columns_to_remove <- c("Open", "High", "Low")
+data_TV_filtered <- data_TV %>% select(-contains(columns_to_remove))
+length(unique(colnames(data_TV_filtered))) # 103
+
+# Remove the last two columns
+data_TV_filtered <- data_TV_filtered[,-c(length(unique(colnames(data_TV_filtered))), length(unique(colnames(data_TV_filtered)))-1)]
+length(unique(colnames(data_TV_filtered))) # 101
+
+# Change column names to Symbols
+cleaned_names <- sub("\\..*", "", colnames(data_TV_filtered)[3:length(unique(colnames(data_TV_filtered)))])
+colnames(data_TV_filtered)[3:length(unique(colnames(data_TV_filtered)))] <- cleaned_names
+
+# Remove the first close price, since we already have it recorded as AGG, also remove NASDAQ
+
+data_TV_filtered = data_TV_filtered[-c(2,10,length(colnames(data_TV_filtered)))]
+
+length(unique(colnames(data_TV_filtered))) #98 etfs with one time ticker
+
+```
+
+After excluding NA columns, we now have 98 columns with 96 ETFS, one Time ticker and a US10Y year yield data. 
+
+```{r}
+all_nan_columns <- which(colSums(is.na(data_TV_filtered)) == nrow(data_TV_filtered)) # 0
+data_TV_filtered # 98
+```
+
+
+```{r pressure, echo=FALSE}
+data_TV_filtered$time = as.Date(data_TV_filtered$time,tryFormats = c("%m/%d/%Y"))
+row.names(data_TV_filtered)= data_TV_filtered$time
+```
+
+# 2. Find Daily Return 
+
+```{r}
+asset_returns_daily_xts <-Return.calculate(ts(data_TV_filtered[-c(1,94)]), method = "discrete")
+#asset_returns_daily_xts1 <-Return.calculate(ts(data_TV_filtered[c("LQD","GOVT","BND","BIL")]), method = "discrete")
+row.names(asset_returns_daily_xts) = row.names(data_TV_filtered)
+
+ds = ts(asset_returns_daily_xts, start = c(2003, as.numeric(format(data_TV_filtered$time[1], "%j"))),frequency = 251)
+#General plot of the close price
+autoplot(ds,xlab ="Days",
+ylab ="Daily Return",
+main ="ETFs Daily Return from 2014-2022",
+col.main ="darkgreen")
+
+```
+
+# 3.Calculate Return and Measure by Year
+
+
+```{r}
+years <- c("2014", "2015", "2016", "2017", "2018", "2019", "2020", "2021","2022") 
+
+# Returns uncleaned and cleaned
+asset_returns_list <- list()
+asset_returns_cleaned_list <- list()
+
+ETF_measures_list <- list()
+
+for (year in years) {
+  
+  # Subset data for the current year
+  subset_data <- subset(asset_returns_daily_xts, grepl((paste0("^", year)), rownames(asset_returns_daily_xts)))
+  
+  # subset the columns with NaNs more than 30
+  subset_nan_columns1 <- which(colSums(is.na(subset_data)) > 25)
+  if (sum(subset_nan_columns1)== 0){subset_data_cleaned <- subset_data}else{
+    subset_data_cleaned <- subset(subset_data, select = -subset_nan_columns1)
+  }
+
+  
+  # for the columns with NaNs smaller than 30, fill them with linear interpolation of the values before and after the NaN interval.
+  if (any(colSums(!is.na(subset_data_cleaned)) > 0)){
+    subset_nan_columns2 <- which(colSums(is.na(subset_data_cleaned)) > 0)
+    subset_data_cleaned <- as.matrix(na_interpolation(subset_data_cleaned, option = "linear"))
+    #
+  }
+  
+  # Calculate the Risk Measures
+  sharpe_ratio <- SharpeRatio(subset_data_cleaned, Rf = 0, FUN = "StdDev")
+  mdd <- maxDrawdown(subset_data_cleaned)
+  omega <- Omega(subset_data_cleaned)
+  var <- VaR(subset_data_cleaned)
+  es <- ETL(subset_data_cleaned)
+  sr <- JFE::SortinoRatio(subset_data_cleaned)
+  
+  # Store into list
+  asset_returns_list[[as.character(year)]] <- subset_data
+  asset_returns_cleaned_list[[as.character(year)]] <- subset_data_cleaned
+
+  # Calculate the ETF measure for each year
+  ETF_measure <- t(rbind(sharpe_ratio, mdd, omega, var, es, sr))
+  colnames(ETF_measure) <- c("SharpeRatio", "MaxDrawdown", "Omega",
+                            "VaR", "Expected Shortfall", "Sortino Ratio")
+  ETF_measures_list[[as.character(year)]] <- ETF_measure
+}
+
+k = as.factor(ETF_measures_list[1])
+#Violin Plot ??
+#Violin_plopt = ggplot(ToothGrowth, aes(x=dose, y=len)) +   geom_violin()
+```
+Need asset_returns_cleaned_list for optimization
+
+```{r}
+#View(ETF_measures_list$"2017")
+list = c()
+for (year in years){
+  print(year)
+  print(ncol(asset_returns_cleaned_list[[year]]))
+  list = append(list,colnames(as.data.frame(asset_returns_cleaned_list[year])))
+}
+
+library(stringr)
+x = str_sub(list,7)
+count =1 
+occurence = data.frame(ETF = "1", Count = 0.1)
+for (count in 1:length(unique(x))){
+  y <- x[which(x == unique(x)[count])]
+  occurence[nrow(occurence)+1,] = c(y[1],length(y))
+}
+
+occurence = occurence[-1,]
+occurence$Count = as.numeric(occurence$Count)
+occurence = occurence[order(occurence$Count),]
+
+ggplot(occurence[1:15,], aes(x = ETF, y = Count)) + geom_bar(stat="identity")
+```
+
+# 4. Combine with the web data
+
+```{r}
+setwd(paste0("C:/Users/",name,"/Documents/GitHub/296Project/Code"))
+#web_data <- read.csv("C:/Users/18056/Documents/GitHub/296Project/Code/Scoring Methods/Fall 2023/ETFs - Web Data.csv")
+web_data <- read.csv(paste0("C:/Users/",name,"/Documents/GitHub/296Project/Code/Scoring Methods/Fall 2023/ETFs - Web Data.csv"))
+web_data <- web_data[1:100,]
+rownames(web_data) <- web_data$ETF.Ticker 
+#add date and source where the data comes from, who and when the data is imported
+
+#Trading View, 1
+```
+
+```{r}
+sapply(web_data, is.numeric)
+web_data[,5] <- as.numeric(web_data[,5]) # Expense Ratio
+web_data[,6] <- as.numeric(web_data[,6]) # Dividend Yield
+web_data[,15] <- as.numeric(web_data[,15]) # ESG
+
+# Standardize column names
+
+colnames(web_data)[13] <- "WebVaR"
+colnames(web_data)[5] <- "Expense Ratio"
+colnames(web_data)[6] <- "Dividend Yield"
+colnames(web_data)[15] <- "ESG"
+colnames(web_data)[17] <- "Number of Holdings"
+```
+
+```{r}
+
+dividend_yield_annually= read.csv(paste0("C:/Users/",name,"/Documents/GitHub/296Project/Code/fees and dividends/annual_dividend_yield.csv"))
+dividend_yield_annually = dividend_yield_annually[,c(1,13,25,37,49,61,73,85,97)]
+row.names(dividend_yield_annually) = dividend_yield_annually$ETF
+dividend_yield_annually_15 = dividend_yield_annually[c(1,2)]
+dividend_yield_annually_15 = dividend_yield_annually_15[-1]
+ETF_measures_2015 <- merge(ETF_measures_list$"2015", web_data, by = "row.names")
+row.names(ETF_measures_2015) = ETF_measures_2015$Row.names
+ETF_measures_2015 = ETF_measures_2015[,-1]    
+
+ETF_measures_2015 <- merge(ETF_measures_2015, dividend_yield_annually_15, by = "row.names")
+colnames(ETF_measures_2015)[1] <- "ETF"
+
+ETF_measures_2015 <- ETF_measures_2015[, !(names(ETF_measures_2015) %in% c("ETF.Ticker", "Full.name","Inception", "Change.of.Annual.AUM", "Return", "WebVaR", "Expected.Shortfall", "Sharpe.Ratio", "Sortino.ratio","Omega.ratio", "Max..Drawdown", "Segment.Benchmark"))]
+
+row.names(ETF_measures_2015) <- ETF_measures_2015[,1]
+ETF_measures_2015$`Dividend Yield` = ETF_measures_2015$X2015.12
+ETF_measures_2015 <- subset(ETF_measures_2015, select = -which(colnames(ETF_measures_2015) == "X2015.12"))
+ETF_measures_2015
+```
+
+Add the Net Cash Flow
+
+```{r}
+#net_cash_flow <- read.csv("C:/Users/18056/Documents/GitHub/296Project/Code/Scoring Methods/Fall 2023/Net Cash Flow.csv")
+setwd(paste0("C:/Users/",name,"/Documents/GitHub/296Project/Code/Scoring Methods/Fall 2023"))
+net_cash_flow <- read.csv(paste0("C:/Users/",name,"/Documents/GitHub/296Project/Code/Scoring Methods/Fall 2023/Net Cash Flow.csv"))
+
+ETF_measures_2015 <- (merge(ETF_measures_2015, t(net_cash_flow[1,2:101]), by = "row.names"))[,-1]
+colnames(ETF_measures_2015)[ncol(ETF_measures_2015)] <- "Net Cash Flow"
+#add date and source where the data comes from, who and when the data is imported
+ETF_measures_2015
+```
+
+# 5. Scoring Rule
+
+```{r}
+Scores <- ETF_measures_2015
+row.names(Scores) = Scores$ETF
+Scores = Scores[,-1]
+```
+
+Low should get score 1: Expense Ratio, Sortino Ratio, Omega, MaxDrawdown, HHI
+
+
+```{r}
+lower_better_columns <- c('Expense Ratio', 'Sortino Ratio', 'Omega', 'MaxDrawdown', 'HHI')
+
+# Check if values are smaller than 25% quantile
+Scores[lower_better_columns] <- lapply(Scores[lower_better_columns], function(x) ifelse(x < quantile(x, 0.25, na.rm = TRUE), 1, 0))
+
+higher_better_columns <- setdiff(names(Scores)[-1], lower_better_columns)
+
+# Check if values are greater than 75% quantile
+Scores[higher_better_columns] <- lapply(Scores[higher_better_columns], function(x) ifelse(x > quantile(x, 0.75, na.rm = TRUE), 1, 0))
+
+# Convert the NAs to score 0
+Scores[,-1] <- lapply(Scores[,-1], function(x) {
+  ifelse(is.na(x), 0, x)
+})
+
+colSums(Scores[,-1])
+
+```
+
+```{r}
+Scores$HRHR =  1*(Scores$`Expense Ratio` +  Scores$`Dividend Yield` + Scores$`Net Cash Flow`) + 2/3*( Scores$`Sortino Ratio`+ Scores$SharpeRatio) + 1/3*( Scores$Omega +  Scores$VaR +  Scores$`Expected Shortfall` + Scores$MaxDrawdown) + 2/3*( Scores$HHI +  Scores$HHI +  Scores$ESG)
+
+Scores$MRMR = 1/3*(Scores$`Expense Ratio` +  Scores$`Dividend Yield` + Scores$`Net Cash Flow`) + 1*( Scores$`Sortino Ratio`+ Scores$SharpeRatio) + 1/3*( Scores$Omega +  Scores$VaR +  Scores$`Expected Shortfall` + Scores$MaxDrawdown) + 2/3*( Scores$HHI +  Scores$HHI +  Scores$ESG)
+
+Scores$LRLR = 1/3*(Scores$`Expense Ratio` +  Scores$`Dividend Yield` + Scores$`Net Cash Flow`) + 2/3*( Scores$`Sortino Ratio`+ Scores$SharpeRatio) + 1*( Scores$Omega +  Scores$VaR +  Scores$`Expected Shortfall` + Scores$MaxDrawdown) + 2/3*( Scores$HHI +  Scores$HHI +  Scores$ESG)
+```
+
+
+```{r}
+# Use order to get the indices of the top 25 values in HRHR
+top_indices_hrhr <- order(Scores$HRHR, decreasing = TRUE)[1:25]
+
+# Use order to get the indices of the top 25 values in MRMR
+top_indices_mrmr <- order(Scores$MRMR, decreasing = TRUE)[1:25]
+
+# Use order to get the indices of the top 25 values in LRLR
+top_indices_lrlr <- order(Scores$LRLR, decreasing = TRUE)[1:25]
+top_indices_hrhr
+top_indices_mrmr
+top_indices_lrlr
+# Extract the corresponding ETFs
+Scores$ETF = row.names((Scores))
+top_25_etfs_hrhr <- Scores$ETF[top_indices_hrhr]
+top_25_etfs_mrmr <- Scores$ETF[top_indices_mrmr]
+top_25_etfs_lrlr <- Scores$ETF[top_indices_lrlr]
+
+# Create a dataframe Scores with the top 25 ETFs from each column
+ETF_chosen_2015 <- data.frame(HRHR = top_25_etfs_hrhr, MRMR = top_25_etfs_mrmr, LRLR = top_25_etfs_lrlr)
+
+# Display the Scores dataframe
+ETF_chosen_2015
+
+
+   print(length(unique(ETF_chosen_2015[,1],ETF_chosen_2015[,2])))
+
+   print(length(unique(ETF_chosen_2015[,2],ETF_chosen_2015[,3])))
+
+   print(length(unique(ETF_chosen_2015[,3],ETF_chosen_2015[,1])))
+```
+Save and export
+
+```{r}
+write.csv(ETF_chosen_2015, "ETF_chosen_2015.csv", row.names = FALSE)
+```
+
+
+Functions: 'prep_etf(year)', 'calculate_scores(ETF_measures)', 'get_top_etf(year)', 'get_top_etf_scores(year)', 'get_top_etf_returns(year)'
+
+```{r}
+# Define a function as 'prep_etf(year)': Prepare ETF data, combining measured data and web data
+prep_etf <- function(year) {
+  ETF_measures <- merge(ETF_measures_list[[as.character(year)]], web_data, by = "row.names")
+  colnames(ETF_measures)[1] <- "ETF"
+  
+  ETF_measures <- ETF_measures[, !(names(ETF_measures) %in% c("ETF.Ticker", "Full.name","Inception", "Change.of.Annual.AUM", "Return", "WebVaR", "Expected.Shortfall", "Sharpe.Ratio", "Sortino.ratio","Omega.ratio", "Max..Drawdown", "Segment.Benchmark"))]
+  row.names(ETF_measures) <- ETF_measures[,1]
+  
+  # Add the net cash flow to 'ETF_measures'
+  net_cash_flow <- read.csv(paste0("C:/Users/",name, "/Documents/GitHub/296Project/Code/Scoring Methods/Fall 2023/Net Cash Flow.csv"))
+  ETF_measures <- (merge(ETF_measures, t(net_cash_flow[as.numeric(year)-2013,2:101]), by = "row.names"))[,-1]
+  colnames(ETF_measures)[ncol(ETF_measures)] <- "Net Cash Flow"
+  
+  return(ETF_measures)
+}
+prep_etf("2015")
+```
+
+```{r}
+
+get_etf_scores_rank <- function(year) {
+  # Step 1: Prepare ETF data
+  ETF_measures <- prep_etf(year)
+  
+  # Step 2: Calculate scores
+  Scores <- calculate_scores(ETF_measures)
+
+  # Step 3: Select TOP 25 ETFs for each profile
+  
+  top_25_etfs_hrhr <- Scores[order(Scores$HRHR,decreasing = TRUE),]
+  top_25_etfs_mrmr <- Scores[order(Scores$MRMR,decreasing = TRUE),]
+  top_25_etfs_lrlr <- Scores[order(Scores$LRLR,decreasing = TRUE),]
+  
+  # Step 4: Create a data frame Scores with the top 25 ETFs from each column
+  ETF_chosen <- data.frame(HRHR = top_25_etfs_hrhr$ETF,HRHR_Score = top_25_etfs_hrhr$HRHR, MRMR = top_25_etfs_mrmr$ETF, MRMR_Score = top_25_etfs_mrmr$MRMR, LRLR = top_25_etfs_lrlr$ETF, LRLR_Score = top_25_etfs_lrlr$LRLR)
+  
+  return(ETF_chosen)
+}
+
+get_etfs_score_stat_and_plot <- function(year) {
+  time = year
+  print(get_etf_scores_rank(time))
+  print(paste0(time,"HRHR MRMR unique"))
+   print(length(unique(c(get_top_etf(time )[,1],get_top_etf(time )[,2]))))
+   print(paste0(time,"MRMR LRLR unique"))
+   print(length(unique(c(get_top_etf(time )[,2],get_top_etf(time )[,3]))))
+   print(paste0(time,"HRHR LRLR unique"))
+   print(length(unique(c(get_top_etf(time )[,3],get_top_etf(time )[,1]))))
+   print(paste0(time,"all unique"))
+   print(length(unique(c(get_top_etf(time )[,3],get_top_etf(time )[,1],get_top_etf(time )[,2]))))
+   
+  asset_returns_daily_xts <-Return.calculate(ts(data_TV_filtered[c(get_top_etf(time )[,1])]), method = "discrete")
+  
+  asset_returns_daily_xts1 <-Return.calculate(ts(data_TV_filtered[c(get_top_etf(time )[,2])]), method = "discrete")
+  #row.names(asset_returns_daily_xts) = row.names(data_TV_filtered)
+  
+  asset_returns_daily_xts2 <-Return.calculate(ts(data_TV_filtered[c(get_top_etf(time )[,3])]), method = "discrete")
+  
+  ds = ts(asset_returns_daily_xts, start = as.numeric(time),frequency = 251)
+  
+  print(autoplot(ds,xlab ="Days",
+  ylab ="Daily Return",
+  main =paste0(time,"ETFs Daily Return"),
+  col.main ="darkgreen"))
+  
+  ds = ts(asset_returns_daily_xts1, start = as.numeric(time),frequency = 251)
+  
+  print(autoplot(ds,xlab ="Days",
+  ylab ="Daily Return",
+  main =paste0(time,"ETFs Daily Return"),
+  col.main ="darkgreen"))
+  
+  ds = ts(asset_returns_daily_xts2, start = as.numeric(time),frequency = 251)
+  
+  print(autoplot(ds,xlab ="Days",
+  ylab ="Daily Return",
+  main =paste0(time,"ETFs Daily Return"),
+  col.main ="darkgreen"))
+  
+  price = ts(data_TV_filtered[c(get_top_etf(time )[,1])])
+  price1 = ts(data_TV_filtered[c(get_top_etf(time )[,2])])
+  price2 = ts(data_TV_filtered[c(get_top_etf(time )[,3])])
+  
+  print(autoplot(price,xlab ="Days",
+  ylab ="Daily Close Price",
+  main ="ETFs Daily Close Price from 2014-2022",
+  col.main ="darkgreen"))
+  
+  print(autoplot(price1,xlab ="Days",
+  ylab ="Daily Close Price",
+  main ="ETFs Daily Close Price from 2014-2022",
+  col.main ="darkgreen"))
+  
+  print(autoplot(price2,xlab ="Days",
+  ylab ="Daily Close Price",
+  main ="ETFs Daily Close Price from 2014-2022",
+  col.main ="darkgreen"))
+}
+
+get_etfs_score_stat_and_plot("2021")
+
+
+```
+
+```{r}
+# Define a function as 'calculate_scores(ETF_measures)': Calculate scores of each ETF for different risk profiles (HRHR, MRMR, LRLR).
+calculate_scores <- function(ETF_measures) {
+  # Apply scoring rule
+  Scores <- ETF_measures
+  
+  lower_better_columns <- c('Expense Ratio', 'Sortino Ratio', 'Omega', 'MaxDrawdown', 'HHI')
+    
+  # Check if values are smaller than 25% quantile
+  Scores[lower_better_columns] <- lapply(Scores[lower_better_columns], function(x) {
+    # Convert x to numeric (if it's not already) and handle missing values
+    x <- as.numeric(x)
+    ifelse(x < quantile(x, 0.25, na.rm = TRUE), 1, 0)
+    })
+    
+  higher_better_columns <- setdiff(names(Scores)[-1], lower_better_columns)
+    
+  # Check if values are greater than 75% quantile
+  Scores[higher_better_columns] <- lapply(Scores[higher_better_columns], function(x) {
+    x <- as.numeric(x)
+    ifelse(x > quantile(x, 0.75, na.rm = TRUE), 1, 0)
+    })
+    
+  # Convert the NAs to score 0
+  Scores[,-1] <- lapply(Scores[,-1], function(x) {
+    ifelse(is.na(x), 0, x)
+    })
+    
+  # Apply risk-weighting rule
+  Scores$HRHR =  1*(Scores$`Expense Ratio` +  Scores$`Dividend Yield` + Scores$`Net Cash Flow`) + 2/3*( Scores$`Sortino Ratio`+ Scores$SharpeRatio) + 1/3*( Scores$Omega +  Scores$VaR +  Scores$`Expected Shortfall` + Scores$MaxDrawdown) + 2/3*( Scores$HHI +  Scores$HHI +  Scores$ESG)
+    
+  Scores$MRMR = 1/3*(Scores$`Expense Ratio` +  Scores$`Dividend Yield` + Scores$`Net Cash Flow`) + 1*( Scores$`Sortino Ratio`+ Scores$SharpeRatio) + 1/3*( Scores$Omega +  Scores$VaR +  Scores$`Expected Shortfall` + Scores$MaxDrawdown) + 2/3*( Scores$HHI +  Scores$HHI +  Scores$ESG)
+    
+  Scores$LRLR = 1/3*(Scores$`Expense Ratio` +  Scores$`Dividend Yield` + Scores$`Net Cash Flow`) + 2/3*( Scores$`Sortino Ratio`+ Scores$SharpeRatio) + 1*( Scores$Omega +  Scores$VaR +  Scores$`Expected Shortfall` + Scores$MaxDrawdown) + 2/3*( Scores$HHI +  Scores$HHI +  Scores$ESG)
+    
+  return(Scores)
+}
+```
+
+
+```{r}
+# Define a function to get each year's TOP25 ETF for HRHR, MRMR, LRLR respectively
+
+get_top_etf <- function(year) {
+  # Step 1: Prepare ETF data
+  ETF_measures <- prep_etf(year)
+  
+  # Step 2: Calculate scores
+  Scores <- calculate_scores(ETF_measures)
+
+  # Step 3: Select TOP 25 ETFs for each profile
+  top_indices_hrhr <- order(Scores$HRHR, decreasing = TRUE)[1:25]
+  top_indices_mrmr <- order(Scores$MRMR, decreasing = TRUE)[1:25]
+  top_indices_lrlr <- order(Scores$LRLR, decreasing = TRUE)[1:25]
+  
+  top_25_etfs_hrhr <- Scores$ETF[top_indices_hrhr]
+  top_25_etfs_mrmr <- Scores$ETF[top_indices_mrmr]
+  top_25_etfs_lrlr <- Scores$ETF[top_indices_lrlr]
+  
+  # Step 4: Create a data frame Scores with the top 25 ETFs from each column
+  ETF_chosen <- data.frame(HRHR = top_25_etfs_hrhr, MRMR = top_25_etfs_mrmr, LRLR = top_25_etfs_lrlr)
+  
+  return(ETF_chosen)
+}
+
+# Example
+
+
+
+```
+
+
+```{r}
+# Define a function to get score of each chosen ETF each year
+
+
+get_top_etf_scores <- function(year) {
+  ETF_chosen <- get_top_etf(year)
+  ETF_measures <- prep_etf(year)
+  
+  Scores <- calculate_scores(ETF_measures)
+  
+  # Create a data frame for different profiles with ETF and its score individually
+  scores_hrhr <- Scores[match(ETF_chosen$HRHR, Scores$ETF), c("ETF", "HRHR")]
+  scores_mrmr <- Scores[match(ETF_chosen$MRMR, Scores$ETF), c("ETF", "MRMR")]
+  scores_lrlr <- Scores[match(ETF_chosen$LRLR, Scores$ETF), c("ETF", "LRLR")]
+
+  colnames(scores_hrhr)[2] <- "HRHR"
+  colnames(scores_mrmr)[2] <- "MRMR"
+  colnames(scores_lrlr)[2] <- "LRLR"
+  
+  # Create a data frame to combine 3 data frames
+  Scores <- Reduce(function(x, y) merge(x, y, by="ETF", all=TRUE), list(scores_hrhr, scores_mrmr, scores_lrlr))
+  
+  # Set row names to ETF names for clarity and remove the ETF column
+  row.names(Scores) <- Scores$ETF
+  Scores$ETF <- NULL
+  
+  return(Scores)
+}
+
+# Example
+get_top_etf_scores("2015")
+```
+
+```{r}
+# Define a function to get return data for annual chosen ETFs in each profile
+
+get_top_etf_returns <- function(year) {
+  ETF_chosen <- get_top_etf(year)
+
+  # Accessing the cleaned asset returns for the year
+  cleaned_returns <- asset_returns_cleaned_list[[year]]
+
+  # Extracting the returns for chosen ETFs
+  returns_hrhr <- cleaned_returns[, ETF_chosen$HRHR]
+  returns_mrmr <- cleaned_returns[, ETF_chosen$MRMR]
+  returns_lrlr <- cleaned_returns[, ETF_chosen$LRLR]
+
+  list(HRHR = returns_hrhr, MRMR = returns_mrmr, LRLR = returns_lrlr)
+}
+
+
+```
+
+
+
+```{r}
+library(ggplot2)
+library(reshape2)
+
+# Define a function to generate heatmap of ETF screening for a given year
+generate_heatmap <- function(year) {
+  scores <- get_top_etf_scores(year)
+  
+  # Melt the scores data frame for plotting
+  melted_scores <- melt(scores, id.vars = "ETF", variable.name = "Profile", value.name = "Score")
+  
+  # Plot the heatmap
+  plot <- ggplot(melted_scores, aes(x = Profile, y = ETF, fill = Score)) +
+    geom_tile() +
+    scale_fill_gradient(low = "blue", high = "red") +
+    theme_minimal() +
+    labs(title = paste("ETF Screening Heatmap", year), x = "Profile", y = "ETF", fill = "Score") +
+    theme(axis.text.x = element_text(angle = 56, hjust = 1))
+  print(plot)
+}
+
+# Generate heatmap for each year
+years <- c("2014", "2015", "2016", "2017", "2018", "2019", "2020", "2021")
+for (year in years) {
+  generate_heatmap(year)
+}
+```
+
+
+```{r}
+
+#Shawn edit test code
+#calculate_scores <- function(ETF_measures) {
+  # Apply scoring rule
+  Scores <- ETF_measures
+  
+  lower_better_columns <- c('Expense Ratio', 'Sortino Ratio', 'Omega', 'MaxDrawdown', 'HHI')
+    
+  # Check if values are smaller than 25% quantile
+  Scores[lower_better_columns] <- lapply(Scores[lower_better_columns], function(x) {
+    # Convert x to numeric (if it's not already) and handle missing values
+    x <- as.numeric(x)
+    ifelse(x < quantile(x, 0.25, na.rm = TRUE), 1, 0)
+    })
+    
+  higher_better_columns <- setdiff(names(Scores)[-1], lower_better_columns)
+    
+  # Check if values are greater than 75% quantile
+  Scores[higher_better_columns] <- lapply(Scores[higher_better_columns], function(x) {
+    x <- as.numeric(x)
+    ifelse(x > quantile(x, 0.75, na.rm = TRUE), 1, 0)
+    })
+    
+  # Convert the NAs to score 0
+  Scores[,-1] <- lapply(Scores[,-1], function(x) {
+    ifelse(is.na(x), 0, x)
+    })
+    
+  # Apply risk-weighting rule
+  Scores$HRHR =  2*(Scores$`Expense Ratio` +  Scores$`Dividend Yield` + Scores$`Net Cash Flow`) + 1/3*( Scores$`Sortino Ratio`+ Scores$SharpeRatio) + 1/3*( Scores$Omega +  Scores$VaR +  Scores$`Expected Shortfall` + Scores$MaxDrawdown) + 1/3*( Scores$HHI +  Scores$HHI +  Scores$ESG)
+    
+  Scores$MRMR = 2/3*(Scores$`Expense Ratio` +  Scores$`Dividend Yield` + Scores$`Net Cash Flow`) + 1*( Scores$`Sortino Ratio`+ Scores$SharpeRatio) + 2/3*( Scores$Omega +  Scores$VaR +  Scores$`Expected Shortfall` + Scores$MaxDrawdown) + 2/3*( Scores$HHI +  Scores$HHI +  Scores$ESG)
+    
+  Scores$LRLR = 1/3*(Scores$`Expense Ratio` +  Scores$`Dividend Yield` + Scores$`Net Cash Flow`) + 2/3*( Scores$`Sortino Ratio`+ Scores$SharpeRatio) + 1*( Scores$Omega +  Scores$VaR +  Scores$`Expected Shortfall` + Scores$MaxDrawdown) + 1*( Scores$HHI +  Scores$HHI +  Scores$ESG)
+    
+  return(Scores)
+}
+```

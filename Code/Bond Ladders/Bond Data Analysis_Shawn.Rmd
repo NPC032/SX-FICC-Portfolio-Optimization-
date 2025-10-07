@@ -1,0 +1,539 @@
+---
+title: "R Notebook"
+output:
+  pdf_document: default
+  always_allow_html: yes
+  word_document: default
+  html_document:
+    df_print: paged
+---
+#Loading Packages
+```{r, message=FALSE, results='hide',fig.keep='all',warning=FALSE}
+library(robust)
+library(MASS)
+library(ggplot2)
+library(ggExtra)
+library(gplots)
+library(RConics)
+library(tidyr)
+library(tidyverse)
+library(readr)
+library(PortfolioAnalytics)
+library(ROI)
+library(ROI.plugin.quadprog)
+library(ROI.plugin.glpk)
+library(TTR)
+library(quantmod)
+library(PerformanceAnalytics)
+library(tidyquant)
+library(xts) 
+library(highcharter)
+library(purrr)
+library(dplyr)
+library(fredr)
+library(FSA)
+library(httr)
+library(pander)
+library(ggthemes)
+library(ggfortify)
+library(imputeTS)
+library(naniar)
+library(YieldCurve)
+library(forecast)
+```
+
+#Imports Datas
+
+```{r, message=FALSE, results='hide',fig.keep='all',warning=FALSE}
+name = Sys.info()[["user"]]
+setwd(paste0("/Users/",name,"/Documents/GitHub/296Project/Code/Bond Ladders"))
+Bond_data_raw <- read.csv("US_Bond_data.csv")
+
+
+```
+
+#Cleaning Data
+```{r, message=FALSE, results='hide',fig.keep='all',warning=FALSE}
+
+length(unique(colnames(Bond_data_raw))) # 55
+# Remove the columns OHL
+columns_to_remove <- c("Open", "High", "Low")
+Bond_data_filtered <- Bond_data_raw %>% select(-contains(columns_to_remove))
+#length(Bond_data_filtered)
+# Remove the last two columns
+Bond_data_filtered <- Bond_data_filtered[,-c(length(Bond_data_filtered),length(Bond_data_filtered)-1)]
+#length(unique(colnames(Bond_data_filtered))) # 14
+
+# Change column names to Symbols
+cleaned_names <- sub("\\..*", "", colnames(Bond_data_filtered)[3:length(unique(colnames(Bond_data_filtered)))])
+colnames(Bond_data_filtered)[3:length(unique(colnames(Bond_data_filtered)))] <- cleaned_names
+
+colnames(Bond_data_filtered)[2] = "US10Y"
+
+#length(unique(colnames(Bond_data_filtered))) #14 bond with one time ticker
+
+#deletion of negative values for US Treasury, maybe adding back?
+#Bond_data_filtered[apply(Bond_data_filtered, 1, function(x) any(x < 0, na.rm = TRUE)),]
+#Negative yield US yield happens during 2015 and 2020
+```
+#Double check for all na columns
+
+```{r,echo=FALSE, message=FALSE, results='hide',fig.keep='all',warning=FALSE}
+all_nan_columns <- which(colSums(is.na(Bond_data_filtered)) == nrow(Bond_data_filtered)) # 0
+```
+
+#Reorganized the data in order of maturity, plot the general yield change across all bonds, plot missingness in data
+```{r, message=FALSE, results='hide',fig.keep='all',warning=FALSE}
+Bond_data_filtered = Bond_data_filtered[,c(1,13,11,2,8,12,5,14,4,6,10,3,9,7)]
+Bond_data_filtered$time = as.Date(Bond_data_filtered$time,tryFormats = c("%m/%d/%Y"))
+Bond_data_filtered <- filter(Bond_data_filtered, time >= as.Date("2013-12-31") & time <= as.Date("2024-01-01"))
+
+row.names(Bond_data_filtered)= Bond_data_filtered$time
+ds = as.xts(Bond_data_filtered[-1])
+#General plot of the close price
+plot(ds,xlab ="Days",
+ylab ="Daily Close Yield",
+main ="US Treasury Bond Daily Close Yield",
+col.main ="darkgreen")
+
+
+vis_miss(Bond_data_filtered[,-1])
+#data_TV_filtered_1 = na_interpolation(data_TV_filtered, option = "linear", maxgap = 60)
+
+Bond_data_filtered_1= na_interpolation(Bond_data_filtered, option = "linear", maxgap = 60)
+#Plot the missing data, About 39.2% Missing in the existing etfs acorss all years
+vis_miss(Bond_data_filtered[,-1])
+#Filled un-published data with Interpolation for new data and fill invalid data with 0.
+
+Bond_data_filtered = rev(Bond_data_filtered)
+row.names(Bond_data_filtered) = Bond_data_filtered$time
+Bond_data_filtered = Bond_data_filtered[1:13]
+
+#exist some data where are holiday but still have contingent data due to some platform policy, US10Y,US20Y, will excluded them since holiday, based on repeated patterns, 7 observation were excluded, we can perfect the US-20 years data again?
+  
+Bond_data_filtered = Bond_data_filtered[rowSums(is.na(Bond_data_filtered))<10,]
+
+
+
+```
+Bootstrapping
+Linear Spline
+B Spline
+
+#Apply bootsrapping package, use b-spline to bootsrap and building new dataframe
+
+```{r, message=FALSE, results='hide',fig.keep='all',warning=FALSE}
+library("pdfetch")
+library("reshape")
+library("plotly")
+library(splines)
+library(mgcv)
+
+fit_and_plot_spline <- function(x,y,confidence_level=0.95, m=3){
+  l = c(1:30)
+  k = sum((is.na(y)))
+  spline_fit = gam(y~s(x,m =m , k= 14 - k, bs="tp"))
+  #cuts = summary(x)[c(2,3,5)], bs="tp"
+  #spline_fit = lm(y~bs(x,degree=m,knots = cuts))
+  pred = predict(spline_fit,newdata = data.frame(x = c(1:30)) ,se.fit = T)
+  se = qnorm((1+confidence_level)/2) * pred$fit
+  if (m == 1){
+    plot(x,y)
+  }
+  else if (m == 2){
+    plot(x,y)}
+  else{
+    plot(x,y)
+  }
+  lines(l, pred$fit)
+  lines(l, pred$fit + se)
+  lines(l, pred$fit - se)
+  
+  return(pred)
+}
+
+
+m = 3
+data.frame(output = c(1:30))
+#fit_and_plot_spline(x,y)
+#using spline or b-spline, b-spline introduce extreme value and negative 
+
+fit_spline <- function(x,y,confidence_level=0.95, m){
+  k = sum((is.na(y)))
+  spline_fit = gam(y~s(x,m =m , k= 14 - k, bs="tp"))
+  #cuts = summary(x)[c(2,3,5)], bs="tp" or bs?
+  #spline_fit = lm(y~bs(x,degree=m,knots = cuts))
+  pred = predict(spline_fit,newdata = data.frame(x = c(1:30)) ,se.fit = T)
+  se = qnorm((1+confidence_level)/2) * pred$fit
+  return(pred)
+}
+
+
+
+Bond_data_xts = as.xts(Bond_data_filtered)
+colnames(Bond_data_xts)
+
+Bond_data_filtered[apply(Bond_data_xts, 1, function(x) any(x < 0, na.rm = TRUE)),]
+
+#bootsrapping_data = data.frame(US01MY=1.0, US02MY=1.0, US03MY=1.0, US04MY=1.0, US06MY=1.0, US01Y=1.0,  US02Y=1.0,  US03Y=1.0,  US05Y=1.0,  US07Y=1.0,  US10Y=1.0, US20Y=1.0, US30Y=1.0)
+
+bootsrapping_data = data.frame(US01Y=1.0, US02Y=1.0, US03Y=1.0, US04Y=1.0, US05Y=1.0, US06Y=1.0, US07Y=1.0, US08Y=1.0,  US09Y=1.0,  US10Y=1.0,  US11Y=1.0, US12Y=1.0, US13Y=1.0, US14Y=1.0, US15Y=1.0, US16Y=1.0, US17Y=1.0, US18Y=1.0, US19Y=1.0,US20Y=1.0, US21Y=1.0,US22Y=1.0,US23Y=1.0,US24Y=1.0,US25Y=1.0,US26Y=1.0,US27Y=1.0,US28Y=1.0,US29Y=1.0,US30Y=1.0)
+x = rep(c(0,1/12,1/6,1/4,1/3,1/2,1,2,3,5,7,10,20,30),1)
+for (g in 1:length(Bond_data_xts$US01MY)) {
+  y = c(0,as.vector(Bond_data_xts[g,]))
+  #cuts = summary(x)[c(2,3,5)]
+  bootsrapping_data <- rbind(bootsrapping_data, fit_spline(x, y, m=2)$fit)
+}
+
+
+
+bootsrapping_data= bootsrapping_data[-1,]
+row.names(bootsrapping_data) = rownames(Bond_data_filtered)
+ds = as.xts(bootsrapping_data)
+plot(ds,xlab ="Days",
+ylab ="Daily Close Yield",
+main ="US Treasury Bond Daily Close Yield",
+col.main ="darkgreen")
+
+weird_data_bootsrapping = bootsrapping_data[apply(bootsrapping_data, 1, function(x) any(x < 0)),]
+#Bond_data_xts[apply(bootsrapping_data, 1, function(x) any(x < 0)),]
+#weird_data_bootsrapping
+#Bond_data_xts[c(rownames(weird_data_bootsrapping)),]
+#check and see what happening later
+y = c(0,as.vector(Bond_data_xts[g,]))
+x = rep(c(0,1/12,1/6,1/4,1/3,1/2,1,2,3,5,7,10,20,30),1)
+fit_spline(x, y, m=3)
+fit_and_plot_spline(x,y, m =3)
+
+```
+
+Use Nelson-Sigel fitting for bootstrapping data, compute a more reasonable yield curve, output all Nelson-Sigel parameters, relative yield function, and store them for future research on time-series forecasting portfolio
+```{r, message=FALSE, results='hide',fig.keep='all',warning=FALSE}
+bootsrapping_data
+length(colnames(bootsrapping_data))
+bootsrapping_data_xts = as.xts(bootsrapping_data)
+
+maturity.Fed = c(1:30)
+rate.Fed = first(bootsrapping_data_xts,"1 days")
+length(rate.Fed)
+NSParameters <- Nelson.Siegel( rate= rate.Fed, maturity=maturity.Fed )
+y <- NSrates(NSParameters[1,], maturity.Fed)
+
+NS_data = data.frame('beta_0'= 0,    'beta_1'= 0,    'beta_2'= 0,    'lambda'= 0)
+NS_data_with_bond = Bond_data_filtered[1,]
+colnames(NS_data_with_bond) = colnames(NSrates(NSParameters[1,], x[-1]))
+for (g in 1:length(bootsrapping_data$US01Y)) {
+  maturity.Fed = c(1:30)
+  rate.Fed = bootsrapping_data_xts[g,]
+  length(rate.Fed)
+  
+  NSParameters <- Nelson.Siegel( rate= rate.Fed, maturity=maturity.Fed )
+  NSParameters
+  NS_data <- rbind(NS_data, NSParameters)
+  NS_data_with_bond <- rbind(NS_data_with_bond, NSrates(NSParameters[1,], x[-1]))
+}
+
+
+#function convert any given day of NS parameter to generate yield based on vector x or tau
+
+
+#class(NSParameters)
+NS_data_with_bond = NS_data_with_bond[-1,]
+NS_data = NS_data[-1,]
+
+as.xts(NS_data_with_bond)
+plot(ds,xlab ="Days",
+ylab ="Daily Close Yield",
+main ="US Treasury Bond Daily Close Yield",
+col.main ="darkgreen")
+#NSrates(as.xts(NS_data[1,]), x)
+colnames(NS_data_with_bond) = colnames(Bond_data_filtered)
+row.names(NS_data_with_bond)[1] = "2013-12-31"
+NS_data_with_bond_us = NS_data_with_bond
+NS_data_with_bond_us$date = row.names(NS_data_with_bond_us)
+write.csv(NS_data_with_bond_us, file = "Bond_data_US_NS.csv", row.names = FALSE)
+
+#random not yet computed
+
+
+#acf(,na.action = na.pass)
+#compared with bootstrapping data or actual data? decomposition later, with NS weight with beta1 and beta2
+
+#ts_add_residual = bootsrapping_data - NSParameters$beta_0 - NSParameters$beta_1 - NSParameters$beta_2 -  NSParameters$lambda
+
+
+#Bootstrapping Curve, Spline and sample them to the Nelson.Siegal, 1 month/1 quarter to 30 years, 30*12 Observation
+
+
+#analysis to correlation, different time series, Friday or Sunday office hour, 1 pm 
+
+
+```
+
+#Generate 3D Yield Curve Plots for different datasets
+
+```{r, message=FALSE, results='hide',fig.keep='all',warning=FALSE}
+library(rgl)
+library(plotly)
+x <- 1:5/10
+y <- 1:5
+z <- x %o% y
+z <- z + .2*z*runif(25) - .1*z
+class(z)
+x = 1:length(NS_data_with_bond[,1])
+y = 1:length(NS_data_with_bond[1,])
+z = as.matrix(NS_data_with_bond)
+
+persp3d(x, y, z, col="skyblue")
+
+  plot_ly(x=x,y=y,z=z, type="surface")
+  
+  plot_ly(z=z, type="surface")
+
+
+z = as.matrix(NS_data_with_bond)
+plot_ly(z=z, type="surface")
+
+z = as.matrix(Bond_data_filtered)
+plot_ly(z=z, type="surface")
+
+x = 1:length(NS_data_with_bond[,1])
+y = 1:length(NS_data_with_bond[1,])
+z = as.matrix(NS_data_with_bond)
+
+persp3d(x, y, z, col="skyblue")
+
+
+  plot_ly(x=x,y=y,z=z, type="surface")
+  
+  plot_ly(z=z, type="surface")
+
+z = as.matrix(NS_data_with_bond)
+plot_ly(z=z, type="surface")
+
+z = as.matrix(Bond_data_filtered)
+plot_ly(z=z, type="surface")
+
+
+
+```
+
+
+
+
+
+#Working In Progess, please don't include
+```{r, message=FALSE, results='hide',fig.keep='all',warning=FALSE,include=FALSE}
+NS_data
+
+
+
+
+
+NS_data$Date = as.Date(rownames(NS_data))
+data_predict2014 = data.frame(beta_0=0, beta_1=0, beta_2 =0, lambda= 0 ,Date = as.Date("2014-01-01"))
+g = 5
+
+for (g in 1:12) {
+  y1 = 2014
+  if (nrow(NS_data %>% filter(Date == as.Date(paste0(y1,'-',g,'-','1')))) != 1){
+      NS_data_1year = NS_data %>% filter(Date == as.Date(paste0(y1,'-',g,'-','2')))
+     if(nrow(NS_data %>% filter(Date == as.Date(paste0(y1,'-',g,'-','2'))))!= 1){
+       NS_data_1year = NS_data %>% filter(Date == as.Date(paste0(y1,'-',g,'-','3')))
+     }
+    }
+  else{
+    NS_data_1year = NS_data %>% filter(Date == as.Date(paste0(y1,'-',g,'-','1')))
+  }
+  print(NS_data_1year)
+  data_predict2014 = rbind(data_predict2014, NS_data_1year)
+  row.names(NS_data_1year)
+}
+
+data_predict2014 = data_predict2014[-1,]
+
+data_predict = data.frame(predict_AR_beta_0 = 0 , predict_AR_beta_1 = 0, predict_AR_beta_2 = 0,  Lambda_ts = 0, date = as.Date("2014-01-01"))
+
+for (g in 1:108) {
+  
+  m1 = (g ) %% 12
+  m2 = (g+12) %% 12
+  if(m1 == 0){m1 = 12
+  y1 = 2014 + g%/%12 -1}
+  if(m2 == 0){m2 = 12
+  y2 = y2 = 2014 + (g+12)%/%12 -1}
+  else{  y1 = 2014 + g%/%12
+  y2 = 2014 + (g+12)%/%12}
+
+  if (nrow(NS_data %>% filter(Date == as.Date(paste0(y2,'-',m2,'-','1')))) != 1){
+    NS_data_1year = NS_data %>% filter(between(Date,as.Date(paste0(y1,'-',m1,'-','2')), as.Date(paste0(y2,'-',m2,'-','2'))))
+    date1 = as.Date(paste0(y2,'-',m2,'-','2'))
+    if(nrow(NS_data %>% filter(Date == as.Date(paste0(y2,'-',m2,'-','2')))) != 1){
+          NS_data_1year = NS_data %>% filter(between(Date,as.Date(paste0(y1,'-',m1,'-','3')), as.Date(paste0(y2,'-',m2,'-','3'))))
+    date1 = as.Date(paste0(y2,'-',m2,'-','3'))
+    }
+  }
+  else{
+  NS_data_1year = NS_data %>% filter(between(Date,as.Date(paste0(y1,'-',m1,'-','1')), as.Date(paste0(y2,'-',m2,'-','1'))))
+  date1 = as.Date(paste0(y2,'-',m2,'-','1'))
+  }
+  beta_0_ts = auto.arima(NS_data_1year$beta_0)
+  beta_1_ts = auto.arima(NS_data_1year$beta_1)
+  beta_2_ts = auto.arima(NS_data_1year$beta_2)
+  Lambda_ts = auto.arima(NS_data_1year$lambda)
+  predict_AR_beta_0= forecast(beta_0_ts,h = 25)$mean[25]
+  predict_AR_beta_1 = forecast(beta_1_ts,h = 25)$mean[25]
+  predict_AR_beta_2 = forecast(beta_2_ts,h = 25)$mean[25]
+  predict_AR_lambda = forecast(Lambda_ts, h = 25)$mean[25]
+  data_predict1 = data.frame(predict_AR_beta_0 = predict_AR_beta_0,predict_AR_beta_1 = predict_AR_beta_1,predict_AR_beta_2 = predict_AR_beta_2, Lambda_ts =predict_AR_lambda, date =date1)
+  data_predict <- rbind(data_predict, data_predict1)
+
+}
+
+
+```
+
+
+#Working In Progess, please don't include
+```{r, message=FALSE, results='hide',fig.keep='all',warning=FALSE,include=FALSE}
+#dates_2014post = row.names(data_predict)
+#colnames(data_predict2014) = colnames(data_predict)
+#data_predict = rbind(data_predict2014, data_predict)
+#date1111 = data_predict$date
+row.names(data_predict) = data_predict$date
+data_predict = data_predict[,c(1:4)]
+
+colnames(data_predict) = colnames(NSParameters[1,])
+x = c(1:30)
+g = 1
+data_predict_xts = as.xts(data_predict)
+NS_data_with_bond_new = as.data.frame(NSrates(data_predict_xts[g,], x))
+row.names(NS_data)= NS_data[,5]
+NS_data1 = as.xts(NS_data[,-5])
+
+for (g in 1:length(data_predict[,1])) {
+  NS_data_with_bond_new <- rbind(NS_data_with_bond_new, NSrates(data_predict_xts[g,], x))
+}
+NS_data_with_bond_new = NS_data_with_bond_new[-c(1,2),]
+#for (g in 1:length(NS_data1[,1])) {
+#  NS_data_bond_daily <- rbind(NS_data_with_bond_new, NSrates(NS_data1, x))
+#}
+
+
+#write.csv(NS_data_bond_daily, "~/GitHub/296Project/Code/Data/NS_data_bond_daily", row.names=T)
+ NS_data_bond_daily = read.csv("~/GitHub/296Project/Code/Data/NS_data_bond_daily")
+row.names(NS_data_bond_daily) = NS_data_bond_daily[,1]
+NS_data_bond_daily = NS_data_bond_daily[,2:31]
+data_predict2014_xts = as.xts(data_predict2014[c(1:4)])
+NS_data_with_bond_2014 = as.data.frame(NSrates(data_predict_xts[g,], x))
+for (g in 1:length(data_predict2014[,1])) {
+  NS_data_with_bond_2014  <- rbind(NS_data_with_bond_2014 , NSrates(data_predict2014_xts[g,], x))
+}
+NS_data_with_bond_2014 = NS_data_with_bond_2014[-1,]
+
+NS_data_with_bond_new = rbind(NS_data_with_bond_2014,NS_data_with_bond_new )
+
+price_predict = NS_data_with_bond_new
+
+calculate_bond_price_year <- function(ytm, maturity_year, face_value) {
+  face_value * exp(-ytm/100 * maturity_year)
+}
+
+for (x in 1:length(NS_data_with_bond_new[,1])){
+  for (y in 1:length(NS_data_with_bond_new[1,])){
+    price_predict[x,y] = calculate_bond_price_year(ytm = NS_data_with_bond_new[x,y], maturity_year = y, face_value = 1000)
+  }
+}
+
+price_predict_daily =  NS_data_bond_daily
+for (x in 1:length(NS_data_bond_daily[,1])){
+  for (y in 1:length(NS_data_bond_daily[1,])){
+    price_predict_daily [x,y] = calculate_bond_price_year(ytm = NS_data_bond_daily[x,y], maturity_year = y, face_value = 1000)
+  }
+}
+
+
+NS_data_with_bond_new
+price_predict 
+
+monthly_return = price_predict
+
+NS_data_with_bond_new
+price_predict 
+Return_predict = price_predict 
+for (x in 1:length(NS_data_with_bond_new[,1])){
+  for (y in 1:length(NS_data_with_bond_new[1,])){
+    if (x == length(NS_data_with_bond_new[,1])){
+      break
+    }
+    Return_predict[x,y] = log(price_predict[x,y]/price_predict[x+1,y])
+  }
+}
+#
+
+Return_daily_ns = price_predict_daily
+for (x in 1:length(price_predict_daily[,1])){
+  for (y in 1:length(price_predict_daily[1,])){
+    if (x == length(price_predict_daily[,1])){
+      break
+    }
+    Return_daily_ns[x,y] = log(price_predict_daily[x,y]/price_predict_daily[x+1,y])
+  }
+}
+Return_daily_ns = Return_daily_ns[1:2672,1:30] 
+NS_data
+
+as.ts(Return_predict)
+Return_predict = Return_predict[1:119,1:30]
+autoplot(ts(Return_predict, start = 2015, frequency = 12),xlab ="Years",
+ylab ="Monthly Return",
+main ="Bonds monthly Return from 2015-2022")
+library(corrplot)
+
+autoplot(ts(Return_daily_ns, start = 2015, frequency = 251),xlab ="Years",
+ylab ="Daily",
+main ="Bonds daily Return from 2015-2022")
+
+corrlation_yearly_matrix = cor(as.ts(Return_predict))
+plot3 = corrplot(corrlation_yearly_matrix, method = "number", type = 'lower')
+print(plot3)
+Return_predict$date= row.names(Return_predict)
+
+corrlation_daily_matrix = cor(as.ts(Return_daily_ns))
+plot3 = corrplot(corrlation_daily_matrix, method = "color", type = 'lower')
+print(plot3)
+Return_daily_ns$date= row.names(Return_daily_ns)
+
+write.csv(Return_predict, "~/GitHub/296Project/Code/Data/monthly_return_bond_forecast", row.names=F)
+write.csv(Return_daily_ns, "~/GitHub/296Project/Code/Data/daily_return_bond_ns", row.names=T)
+
+```
+
+
+
+```{r}
+# Yield rate data as a function of tau
+
+# function convert any given day of NS parameter to generate yield based on vector x or tau
+# x <- c(\tau)
+# NSrates(as.xts(NS_data), x)
+#x2 <- c(1.5, 2, 2.5)
+#head(NSrates(as.xts(NS_data), x2))
+
+#days_in_max_maturity_years <- 30*366
+#days <- 1: days_in_max_maturity_years
+#tau <- days / days_in_max_maturity_years
+#NSrates(as.xts(NS_data), tau)
+#Yield_tau_data <- as.data.frame(NSrates(as.xts(NS_data), tau))
+
+#colnames(Yield_tau_data)
+#ncol(Yield_tau_data)
+
+#column_names <- paste(seq(days_in_max_maturity_years))
+#colnames(Yield_tau_data) <- column_names
+
+#Yield_tau_data$`Date` = row.names(Yield_tau_data)
+
+#write.csv(Yield_tau_data, file = "Yield_tau_data_NS.csv", row.names = FALSE)
+```
+

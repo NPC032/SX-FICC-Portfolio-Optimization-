@@ -1,0 +1,92 @@
+---
+title: "Effective Federal Fund (EFFR) Rate Data Analysis"
+output: html_document
+date: "2024-02-06"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(robust)
+library(MASS)
+library(ggplot2)
+library(ggExtra)
+library(gplots)
+library(RConics)
+library(tidyr)
+library(tidyverse)
+library(readr)
+library(PortfolioAnalytics)
+library(ROI)
+library(ROI.plugin.quadprog)
+library(ROI.plugin.glpk)
+library(TTR)
+library(quantmod)
+library(PerformanceAnalytics)
+library(tidyquant)
+library(xts) 
+library(highcharter)
+library(purrr)
+library(dplyr)
+library(fredr)
+library(FSA)
+library(httr)
+library(pander)
+library(ggthemes)
+library(ggfortify)
+library(imputeTS)
+library(naniar)
+```
+
+```{r}
+name = Sys.info()[["user"]]
+setwd(paste0("/Users/",name,"/Documents/GitHub/296Project/Code/Bond Ladders/"))
+EFFR_data_raw <- read.csv("EFFR_data.csv")
+```
+
+
+```{r}
+length(unique(colnames(EFFR_data_raw))) # 19
+
+# Sort the date column and select the necessary column variables
+print(colnames(EFFR_data_raw)) # check column names
+EFFR_data_filtered <- EFFR_data_raw %>%
+  mutate(`Effective.Date` = mdy(`Effective.Date`)) %>%
+  arrange(`Effective.Date`) %>%
+  select(`Effective.Date`, `Rate....`)
+
+# Show the number of rows and columns to check the results
+length(unique(colnames(EFFR_data_filtered))) # 5929
+length(unique(colnames(EFFR_data_filtered))) # 5
+
+# Clean names
+EFFR_data_filtered <- rename(EFFR_data_filtered, 
+                        `Effective Date` = `Effective.Date`,
+                        # `Rate Type` = `Rate.Type`,
+                        `Rate (%)` = `Rate....`)
+                        # `Target Rate From (%)` = `Target.Rate.From....`,
+                        # `Target Rate To (%)` = `Target.Rate.To....`)
+
+head(EFFR_data_filtered)
+tail(EFFR_data_filtered)
+
+# Plot of time series EFFR data
+effr_ts = ts(EFFR_data_filtered[,-1], start = c(2010, as.numeric(format(EFFR_data_filtered$`Effective Date`[1], "%j"))),frequency = 256)
+#General plot of the close price
+autoplot(effr_ts,xlab ="Days/Year",
+ylab ="Daily EFFR",
+main ="Daily Effective Federal Fund Rate",
+col.main ="darkgreen")
+```
+
+```{r}
+# Check missingness
+vis_miss(EFFR_data_filtered)
+EFFR_data_filtered <- na_interpolation(EFFR_data_filtered, option = "linear", maxgap = 3)
+vis_miss(EFFR_data_filtered)
+
+# write.csv(EFFR_data_filtered, file = "EFFR_data_filtered.csv", row.names = FALSE)
+```
+

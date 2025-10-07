@@ -1,0 +1,320 @@
+---
+title: "NS_Forecast_GMV"
+author: "Shawn Xiao"
+date: "2024-03-14"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+library(robust)
+library(MASS)
+library(ggplot2)
+library(ggExtra)
+library(gplots)
+library(RConics)
+library(tidyr)
+library(tidyverse)
+library(readr)
+library(PortfolioAnalytics)
+library(ROI)
+library(ROI.plugin.quadprog)
+library(ROI.plugin.glpk)
+library(TTR)
+library(quantmod)
+library(PerformanceAnalytics)
+library(tidyquant)
+library(xts) 
+library(highcharter)
+library(purrr)
+library(dplyr)
+library(fredr)
+library(FSA)
+library(httr)
+library(pander)
+library(ggthemes)
+library(ggfortify)
+library(imputeTS)
+library(naniar)
+library(YieldCurve)
+library(forecast)
+library(robust)
+library(MASS)
+library(ggplot2)
+library(ggExtra)
+library(gplots)
+library(RConics)
+library(tidyr)
+library(tidyverse)
+library(readr)
+library(PortfolioAnalytics)
+library(ROI)
+library(ROI.plugin.quadprog)
+library(ROI.plugin.glpk)
+library(TTR)
+library(quantmod)
+library(PerformanceAnalytics)
+library(tidyquant)
+library(xts) 
+library(highcharter)
+library(purrr)
+library(dplyr)
+library(fredr)
+library(FSA)
+library(httr)
+library(pander)
+library(ggthemes)
+source("~/GitHub/296Project/Code/Source Functions/Optimization Functions.R")
+```
+
+
+```{r}
+monthly_return_bond_forecast = read.csv("~/GitHub/296Project/Code/Data/monthly_return_bond_forecast")
+row.names(monthly_return_bond_forecast) = monthly_return_bond_forecast$date
+monthly_return_bond_forecast = monthly_return_bond_forecast[,-(length(colnames(monthly_return_bond_forecast)))]
+monthly_return_bond_forecast = monthly_return_bond_forecast - 1
+
+
+daily_return_bond = read.csv("~/GitHub/296Project/Code/Data/daily_return_bond_ns")
+daily_return_bond = daily_return_bond[2:32]
+daily_return_bond = cbind(daily_return_bond[31],daily_return_bond[1:30] - 1)
+
+
+```
+
+
+## Calculate the GMV weights based on return of the previous period
+
+```{r}
+# data = One_year_daily_return(HRHR_2014etfs, 2014)
+# Consider cov.mcd for this
+
+GMV_weights <- function(data){
+  data = data[1:30]
+  Sigma_inv1 <- solve(cov.mcd(data)$cov, tol = 1e-43) # manually set a tolerance rate
+  one_n <- rep(1,ncol(data))
+  GMV_weights1 <- Sigma_inv1%*%one_n/(t(one_n)%*%Sigma_inv1%*%one_n)[1]
+
+  return(GMV_weights1)
+}
+GMV_weights(One_year_daily_return_bond(2014))
+data = daily_return_bond
+GMV_weights  <- function(data){
+  data = data[1:30]
+  Sigma_inv1 <- solve(cov(data), tol = 1e-43) # manually set a tolerance rate
+  one_n <- rep(1,ncol(data))
+  GMV_weights1 <- Sigma_inv1%*%one_n/(t(one_n)%*%Sigma_inv1%*%one_n)[1]
+
+  return(GMV_weights1)
+}
+GMV_weights(One_year_daily_return_bond(2014))
+
+```
+
+```{r}
+daily_return_bond$date = as.Date(daily_return_bond$date)
+
+## Optimization
+# a) Pull the daily returns for one specific year and specific ETFs, return a data frame
+One_year_daily_return_bond <- function(year) {
+  year = as.character(year)
+  yearly_return <- daily_return_bond %>% filter(between(date,as.Date(paste0(year,'-1-1')), as.Date(paste0(year,'-12-31'))))
+  yearly_return = yearly_return[2:31]
+  return(yearly_return) 
+}
+One_year_daily_return_bond(2014)
+
+One_year_monthly_return_bond <- function(year) {
+  year = as.character(year)
+  date = as.Date(row.names(monthly_return_bond_forecast))
+  monthly_return_bond_forecast1 = cbind(date, monthly_return_bond_forecast)
+  yearly_return <- monthly_return_bond_forecast1 %>% filter(between(date,as.Date(paste0(year,'-1-1')), as.Date(paste0(year,'-12-31'))))
+  yearly_return =   yearly_return[2:31]
+  return(yearly_return) 
+}
+One_year_daily_return_bond(2014)
+
+One_year_monthly_return_bond(2014)
+```
+
+
+```{r}
+# b) Calculate the GMV weights based on return of the previous period
+
+
+
+GMV_start_weights = GMV_weights(One_year_daily_return_bond(2014))
+# c) Calculate the GMV monthly weights and the daily weighted/updated return in a year
+
+# d) Calculate the Tangency weights based on return of the previous period
+One_year_monthly_return_bond(2014)
+data = One_year_daily_return_bond(2014)
+  #mu_forecast = monthly_return_bond_forecast1 %>% filter(between(date,as.Date(row.names(data[length(data),])), as.Date(paste0(year,'-12-31'))))
+Tangency_weights <- function(data, rf = 0.00){
+  iqr_values <- apply(data, 2, IQR)
+  Sigma_inv <- as.matrix(solve(cov(data), tol = 1e-43))# manually set a tolerance rate
+  mu = as.numeric(One_year_monthly_return_bond(2014)[1,])
+  riskfree_rate <- rep(rf, length(mu))
+  tangency_weights <- Sigma_inv%*%(mu - riskfree_rate)/(t(rep(1,length(mu))%*%Sigma_inv%*%(mu - riskfree_rate)))[1]
+  return(tangency_weights)
+}
+
+Tangency_weights(One_year_daily_return_bond(2014))
+```
+
+
+```{r}
+# e) Calculate the Tangency monthly weights and the daily weighted/updated return for a year
+
+Tangency_monthly_weights_and_returns <- function(ETFs, year, initial_weights, rf = 0) {
+  
+  current_weights <- initial_weights # weights for January
+  weights_df <- as.data.frame(initial_weights)
+  portfolio_return <- data.frame()
+  
+  for (month in months[1:11]) {
+    
+    one_year_window_data <- rbind(previous_yearly_return[month(row.names(previous_yearly_return)) > month, ],
+                                  current_yearly_return[month(row.names(current_yearly_return)) <= month, ])
+    
+    next_month_Tangency_weights = Tangency_weights(one_year_window_data)
+    
+    weights_df <- cbind(weights_df, next_month_Tangency_weights)
+    
+  }
+  colnames(weights_df) <- c(1:12) # weights used in that month
+  
+  expanded_months <- month(rownames(current_yearly_return))
+  # Extract the relevant columns from weights_df based on the months
+  selected_weights <- t(weights_df[, expanded_months])
+  # Multiply each column of current_yearly_return by the corresponding element in selected_weights
+  portfolio_return <- selected_weights * current_yearly_return
+  
+  row.names(portfolio_return) <- row.names(current_yearly_return) 
+  
+  weights_and_returns = list(weights_df, portfolio_return)
+  return (weights_and_returns)
+}
+
+
+
+
+GMV_monthly_weights_and_returns <- function(data) {
+  
+  current_yearly_return = One_year_daily_return(ETFs, year)
+  
+  previous_yearly_return = One_year_daily_return(ETFs, year-1)
+  
+  months <- unique(month(row.names(current_yearly_return)))
+  
+  current_weights <- initial_weights # weights for January
+  weights_df <- as.data.frame(initial_weights)
+  portfolio_return <- data.frame()
+  
+  for (month in months[1:11]) {
+    
+    one_year_window_data <- rbind(previous_yearly_return[month(row.names(previous_yearly_return)) > month, ],
+                                  current_yearly_return[month(row.names(current_yearly_return)) <= month, ])
+    
+    next_month_GMV_weights = GMV_weights(one_year_window_data)
+    
+    weights_df <- cbind(weights_df, next_month_GMV_weights)
+    
+  }
+  colnames(weights_df) <- c(1:12) # weights used in that month
+  
+  expanded_months <- month(rownames(current_yearly_return))
+  # Extract the relevant columns from weights_df based on the months
+  selected_weights <- t(weights_df[, expanded_months])
+  # Multiply each column of current_yearly_return by the corresponding element in selected_weights
+  portfolio_return <- selected_weights * current_yearly_return
+  
+  row.names(portfolio_return) <- row.names(current_yearly_return) 
+  
+  weights_and_returns = list(weights_df, portfolio_return)
+  return (weights_and_returns)
+}
+ next_month_GMV_weights 
+ 
+GMV_weight_tmepo = read.csv("~/GitHub/296Project/Code/Data/GMV_weight_tmepo")
+
+
+next_month_GMV_weights = GMV_weights_no_mcd(one_year_window_data)
+  portfolio_return <- data.frame()
+  weights_df <- data.frame()
+  monthly_return_bond_forecast$Date = as.Date(row.names(monthly_return_bond_forecast))
+  
+  g = 100
+  for (g in 1:107) {
+    
+    m1 = (g ) %% 12
+    m2 = (g+12) %% 12
+    if(m1 == 0){m1 = 12}
+    if(m2 == 0){m2 = 12}
+    y1 = 2014 + g%/%12
+    y2 = 2014 + (g+12)%/%12
+    
+    one_year_window_data = monthly_return_bond_forecast %>% filter(between(Date,as.Date(paste0(y1,'-',m1,'-','1')), as.Date(paste0(y2,'-',m2,'-','3'))))
+    one_year_window_data = one_year_window_data[,-(length(colnames(one_year_window_data)))]
+    print(g)
+    next_month_GMV_weights = GMV_weights_no_mcd(as.matrix(one_year_window_data))
+    weights_df <- cbind(weights_df, next_month_GMV_weights)
+  }
+  GMV_weights_no_mcd(asset_returns_cleaned_list[[1]])
+  class(asset_returns_cleaned_list[[1]])
+  data = one_year_window_data
+  data = asset_returns_cleaned_list[[1]]
+  
+  
+  
+  GMV_weights_no_mcd <- function(data){
+  
+  Sigma_inv1 <- solve(cov(data), tol = 1e-22) # manually set a tolerance rate
+  one_n <- rep(1,ncol(data))
+  GMV_weights1 <- Sigma_inv1%*%one_n/(t(one_n)%*%Sigma_inv1%*%one_n)[1]
+
+  return(GMV_weights1)
+  }
+  
+  GMV_weights <- function(data){
+  
+  Sigma_inv1 <- solve(cov.mcd(data)$cov, tol = 1e-43) # manually set a tolerance rate
+  one_n <- rep(1,ncol(data))
+  GMV_weights1 <- Sigma_inv1%*%one_n/(t(one_n)%*%Sigma_inv1%*%one_n)[1]
+
+  return(GMV_weights1)
+}
+```
+
+```{r}
+
+generate_covariances <- function(data) {
+  cov_mcd_lis = list()
+  cov_no_mcd_lis = list()
+  data$Date = as.Date(row.names(data))
+  for (g in 1:107) {
+    
+    m1 = (g ) %% 12
+    m2 = (g+12) %% 12
+    if(m1 == 0){m1 = 12}
+    if(m2 == 0){m2 = 12}
+    y1 = 2014 + g%/%12
+    y2 = 2014 + (g+12)%/%12
+    
+    one_year_window_data = data %>% filter(between(Date,as.Date(paste0(y1,'-',m1,'-','1')), as.Date(paste0(y2,'-',m2,'-','3'))))
+    one_year_window_data = one_year_window_data[,-(length(colnames(one_year_window_data)))]
+    #cov_mcd = cov.mcd(one_year_window_data)$cov
+    cov_no_mcd = cov(one_year_window_data)
+    
+    #cov_mcd_lis[[i]] = cov_mcd
+    cov_no_mcd_lis[[g]] = cov_no_mcd
+  }
+  return(cov_no_mcd_lis)
+}
+
+cov_matrix = generate_covariances(monthly_return_bond_forecast)
+
+
+
+```

@@ -1,0 +1,1475 @@
+---
+title: "ETF Portfolio Project"
+author: "Haoran Yan"
+date: "2024-02-06"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# 1. Import Libraries and Dataset
+
+```{r}
+library(robust)
+library(MASS)
+library(ggplot2)
+library(ggExtra)
+library(gplots)
+library(RConics)
+library(tidyr)
+library(tidyverse)
+library(readr)
+library(PortfolioAnalytics)
+library(ROI)
+library(ROI.plugin.quadprog)
+library(ROI.plugin.glpk)
+library(TTR)
+library(quantmod)
+library(PerformanceAnalytics)
+library(tidyquant)
+library(xts) 
+library(highcharter)
+library(purrr)
+library(dplyr)
+library(fredr)
+library(FSA)
+library(httr)
+library(pander)
+library(ggthemes)
+library(ggfortify)
+library(imputeTS)
+library(naniar)
+library(ggplot2)
+library(reshape2)
+library(RColorBrewer)
+source("~/GitHub/296Project/Code/Source Functions/Optimization Functions.R")
+```
+
+Import Raw Pricing Data from Trading View
+```{r}
+name <- Sys.info()[["user"]]
+address <- paste0("/Users/",name,"/Documents/GitHub/296Project/Code/Data")
+setwd(address)
+```
+
+```{R}
+data_TV <- read.csv("Data/ETF_TV_data.csv") 
+```
+
+Import Cleaned Pricing Data from Trading View
+```{r}
+data_TV_filtered <- read.csv("Data/97_ETFs_TradingView.csv")
+row.names(data_TV_filtered) <- data_TV_filtered$time
+```
+
+Import collected Web data containing various measures
+
+```{r}
+web_data <- read.csv("Data/ETFs - Web Data.csv")
+web_data <- web_data[1:100,]
+rownames(web_data) <- web_data$ETF.Ticker
+#sapply(web_data, is.numeric)
+web_data[,5] <- as.numeric(web_data[,5]) # Expense Ratio
+web_data[,6] <- as.numeric(web_data[,6]) # Dividend Yield
+web_data[,15] <- as.numeric(web_data[,15]) # ESG
+
+# Standardize column names
+
+colnames(web_data)[13] <- "WebVaR"
+colnames(web_data)[5] <- "Expense Ratio"
+colnames(web_data)[6] <- "Dividend Yield"
+colnames(web_data)[15] <- "ESG"
+colnames(web_data)[17] <- "Number of Holdings"
+write.csv(web_data, "Data/ETFs - Web Data.csv", row.names = FALSE)
+```
+
+```{r}
+web_data1 <- read.csv("Data/ETFs - Web Data.csv")
+rownames(web_data1) <- web_data1$ETF.Ticker
+
+# Standardize column names
+colnames(web_data1)[13] <- "WebVaR"
+colnames(web_data1)[5] <- "Expense Ratio"
+colnames(web_data1)[6] <- "Dividend Yield"
+colnames(web_data1)[15] <- "ESG"
+colnames(web_data1)[17] <- "Number of Holdings"
+colnames(web_data1)
+```
+Import collected Net Cash Flow
+
+```{r}
+web_data2 <- read.csv("Data/Net Cash Flow.csv")
+View(web_data2)
+```
+
+
+
+# 2. Calculate Return and Measure by Year (from 2014-2022)
+
+Calculate the Returns data for the entire cleaned pricing data 
+```{r}
+asset_returns_daily_xts <-Return.calculate(ts(data_TV_filtered[-1]), method = "discrete")
+row.names(asset_returns_daily_xts) = row.names(data_TV_filtered)
+#View(asset_returns_daily_xts)
+```
+
+
+```{r}
+
+asset_returns_daily_df <- data.frame(asset_returns_daily_xts)
+asset_returns_daily_df$Time <- as.Date(rownames(asset_returns_daily_df))
+
+# Create a subset for plotting
+plot_data <- asset_returns_daily_df %>% 
+  filter(Time >= as.Date("2021-01-01") & Time <= as.Date("2022-12-31")) %>% 
+  select(Time, SGOV)
+
+plot_data$SGOV_cumulative <- cumprod(1 + plot_data$SGOV) - 1
+
+# Plot the cumulative returns
+ggplot(plot_data, aes(x = Time, y = SGOV_cumulative)) +
+  geom_line() +
+  labs(title = "Cumulative Returns for SGOV from 2021 to 2022",
+       x = "Time", 
+       y = "Cumulative Return") +
+  theme_minimal() +
+  scale_x_date(date_breaks = "3 months", date_labels = "%b %Y") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+```
+
+1. Calculate the Returns data from 2014-2022 yearly. 
+2. Set criterion for choosing the ETFs each year.
+3. Store the returns for each year both under and not under the criteria in lists
+```{r}
+years <- c("2014", "2015", "2016", "2017", "2018", "2019", "2020", "2021","2022") 
+
+# Returns uncleaned and cleaned
+asset_returns_list <- list()
+asset_returns_cleaned_list <- list()
+
+for (year in years) {
+  
+  # Subset data for the current year
+  subset_data <- subset(asset_returns_daily_xts, grepl((paste0("^", year)), rownames(asset_returns_daily_xts)))
+  
+  # subset the columns with NaNs more than 30
+  subset_nan_columns1 <- which(colSums(is.na(subset_data)) > 30)
+  if (sum(subset_nan_columns1)== 0){subset_data_cleaned <- subset_data}else{
+    subset_data_cleaned <- subset(subset_data, select = -subset_nan_columns1)
+  }
+
+  
+  # for the columns with NaNs smaller than 30, fill them with linear interpolation of the values before and after the NaN interval.
+  if (any(colSums(!is.na(subset_data_cleaned)) > 0)){
+    subset_nan_columns2 <- which(colSums(is.na(subset_data_cleaned)) > 0)
+    subset_data_cleaned <- as.matrix(na_interpolation(subset_data_cleaned, option = "linear"))
+  }
+  
+  # Store into list
+  asset_returns_list[[as.character(year)]] <- subset_data
+  asset_returns_cleaned_list[[as.character(year)]] <- subset_data_cleaned
+
+}
+
+```
+
+Check the selected number of ETFs in each year
+```{r}
+assets_per_year <- list()
+for (year in names(asset_returns_cleaned_list)) {
+  num_assets <- ncol(asset_returns_cleaned_list[[year]])
+  assets_per_year[[year]] <- num_assets
+}
+unlist(assets_per_year)
+```
+
+Calculate the ETF Measure with a given year. Pass asset return cleaned list, web data1, and web data2.
+```{r}
+# Define a function as 'prep_etf(year)': Prepare ETF data, combining measured data and web data
+prep_etf <- function(year, return_data_list = asset_returns_cleaned_list, 
+                                   data1 = web_data1, data2 = web_data2) {
+  
+  subset_data_cleaned <- return_data_list[[as.character(year)]]
+  
+  # Calculate the Risk Measures 
+  # add more comments
+  sharpe_ratio <- SharpeRatio(subset_data_cleaned, Rf = 0, FUN = "StdDev")
+  mdd <- maxDrawdown(subset_data_cleaned)
+  omega <- Omega(subset_data_cleaned)
+  var <- VaR(subset_data_cleaned) # 0.95
+  es <- ETL(subset_data_cleaned)
+  sr <- JFE::SortinoRatio(subset_data_cleaned)
+
+  # Calculate the ETF measure for each year
+  ETF_measure <- t(rbind(sharpe_ratio, mdd, omega, var, es, sr))
+  colnames(ETF_measure) <- c("SharpeRatio", "MaxDrawdown", "Omega",
+                            "VaR", "Expected Shortfall", "Sortino Ratio")
+
+  ETF_measures <- merge(ETF_measure, data1, by = "row.names")
+  colnames(ETF_measures)[1] <- "ETF"
+  
+  ETF_measures <- ETF_measures[, !(names(ETF_measures) %in% c("ETF.Ticker", "Full.name","Inception", "Change.of.Annual.AUM", "Return", "WebVaR", "Expected.Shortfall", "Sharpe.Ratio", "Sortino.ratio","Omega.ratio", "Max..Drawdown", "Segment.Benchmark"))]
+  row.names(ETF_measures) <- ETF_measures[,1]
+  
+  # Add the net cash flow to 'ETF_measures'
+  ETF_measures <- (merge(ETF_measures, t(data2[as.numeric(year)-2013,2:101]), by = "row.names"))[,-1]
+  colnames(ETF_measures)[ncol(ETF_measures)] <- "Net Cash Flow"
+    
+  return(ETF_measures)
+}
+```
+
+
+```{r}
+ETF_measures_2014 <- prep_etf(2014)
+ETF_measures_2015 <- prep_etf(2015)
+ETF_measures_2016 <- prep_etf(2016)
+ETF_measures_2017 <- prep_etf(2017)
+ETF_measures_2018 <- prep_etf(2018)
+ETF_measures_2019 <- prep_etf(2019)
+ETF_measures_2020 <- prep_etf(2020)
+ETF_measures_2021 <- prep_etf(2021)
+ETF_measures_2022 <- prep_etf(2022)
+```
+
+```{r}
+# Define a function as 'calculate_scores(ETF_measures)': Calculate scores of each ETF for different risk profiles (HRHR, MRMR, LRLR).
+calculate_scores <- function(ETF_measures) {
+  # Apply scoring rule
+  Scores <- ETF_measures
+  
+  lower_better_columns <- c('Expense Ratio', 'Sortino Ratio', 'Omega', 'MaxDrawdown', 'HHI')
+    
+  # Check if values are smaller than 25% quantile
+  Scores[lower_better_columns] <- lapply(Scores[lower_better_columns], function(x) {
+    # Convert x to numeric (if it's not already) and handle missing values
+    x <- as.numeric(x)
+    ifelse(x < quantile(x, 0.25, na.rm = TRUE), 1, 0)
+    })
+    
+  higher_better_columns <- setdiff(names(Scores)[-1], lower_better_columns)
+    
+  # Check if values are greater than 75% quantile
+  Scores[higher_better_columns] <- lapply(Scores[higher_better_columns], function(x) {
+    x <- as.numeric(x)
+    ifelse(x > quantile(x, 0.75, na.rm = TRUE), 1, 0)
+    })
+    
+  # Convert the NAs to score 0
+  Scores[,-1] <- lapply(Scores[,-1], function(x) {
+    ifelse(is.na(x), 0, x)
+    })
+    
+  # Apply risk-weighting rule
+  Scores$HRHR =  1*(Scores$`Expense Ratio` +  Scores$`Dividend Yield` + Scores$`Net Cash Flow`) + 2/3*( Scores$`Sortino Ratio`+ Scores$SharpeRatio) + 1/3*( Scores$Omega +  Scores$VaR +  Scores$`Expected Shortfall` + Scores$MaxDrawdown) + 2/3*( Scores$HHI +  Scores$HHI +  Scores$ESG)
+    
+  Scores$MRMR = 1/3*(Scores$`Expense Ratio` +  Scores$`Dividend Yield` + Scores$`Net Cash Flow`) + 1*( Scores$`Sortino Ratio`+ Scores$SharpeRatio) + 1/3*( Scores$Omega +  Scores$VaR +  Scores$`Expected Shortfall` + Scores$MaxDrawdown) + 2/3*( Scores$HHI +  Scores$HHI +  Scores$ESG)
+    
+  Scores$LRLR = 1/3*(Scores$`Expense Ratio` +  Scores$`Dividend Yield` + Scores$`Net Cash Flow`) + 2/3*( Scores$`Sortino Ratio`+ Scores$SharpeRatio) + 1*( Scores$Omega +  Scores$VaR +  Scores$`Expected Shortfall` + Scores$MaxDrawdown) + 2/3*( Scores$HHI +  Scores$HHI +  Scores$ESG)
+    
+  return(Scores)
+}
+```
+
+```{r}
+scores_2014 <- calculate_scores(ETF_measures_2014)
+scores_2015 <- calculate_scores(ETF_measures_2015)
+scores_2016 <- calculate_scores(ETF_measures_2016)
+scores_2017 <- calculate_scores(ETF_measures_2017)
+scores_2018 <- calculate_scores(ETF_measures_2018)
+scores_2019 <- calculate_scores(ETF_measures_2019)
+scores_2020 <- calculate_scores(ETF_measures_2020)
+scores_2021 <- calculate_scores(ETF_measures_2021)
+scores_2022 <- calculate_scores(ETF_measures_2022)
+```
+
+
+```{r}
+# Initialize merged_scores with scores_2014
+merged_scores <- scores_2014
+
+# Loop through each year from 2015 to 2022
+for (i in 2015:2022) {
+  # Merge the current scores dataframe with merged_scores by "ETF" column
+  merged_scores <- merge(merged_scores, get(paste0("scores_", i)), by = "ETF", all = TRUE)
+}
+```
+
+##Plot Merged Scores
+
+```{r}
+plot_merged_scores <- function(merged_scores, group = "HRHR") {
+  
+  group_columns <- grep(paste0("^", group), names(merged_scores), value = TRUE)
+
+  # Create dataframe with ETF column and specified group columns
+  group_score_change <- merged_scores[, c("ETF", group_columns)]
+
+  # Rename columns to represent years
+  colnames(group_score_change)[-1] <- paste0(2014:2022)
+  
+  # Reshape the data for plotting
+  group_score_change_long <- reshape2::melt(group_score_change, id.vars = "ETF", variable.name = "Year", value.name = group)
+
+  # Convert Year to numeric
+  group_score_change_long$Year <- as.numeric(group_score_change_long$Year)
+  
+  # Define a color palette with distinct colors for each ETF
+  colors <- rainbow(length(unique(group_score_change_long$ETF)))
+
+  # Plot
+  ggplot(data = group_score_change_long, aes(x = Year, y = !!rlang::sym(group), group = ETF, color = ETF)) +
+    geom_line() +
+    labs(x = "Year", y = paste0(group, " Score"), title = paste0("Change in ", group, " Score Over Years for Each ETF")) +
+    theme_minimal() +
+    scale_color_manual(values = colors, name = "ETF") +
+    theme(legend.position = "right")
+}
+
+```
+
+
+```{r}
+plot_merged_scores(merged_scores, "HRHR")
+```
+
+
+
+```{r}
+plot_merged_scores(merged_scores, "MRMR")
+```
+
+```{r}
+plot_merged_scores(merged_scores, "LRLR")
+```
+
+
+```{r}
+get_top_etf <- function(year) {
+  # Step 1: Prepare ETF data
+  ETF_measures <- prep_etf(year)
+  
+  # Step 2: Calculate scores
+  Scores <- calculate_scores(ETF_measures)
+
+  # Step 3: Select TOP 25 ETFs for each profile
+  top_indices_hrhr <- order(Scores$HRHR, decreasing = TRUE)[1:25]
+  top_indices_mrmr <- order(Scores$MRMR, decreasing = TRUE)[1:25]
+  top_indices_lrlr <- order(Scores$LRLR, decreasing = TRUE)[1:25]
+  
+  top_25_etfs_hrhr <- Scores$ETF[top_indices_hrhr]
+  top_25_etfs_mrmr <- Scores$ETF[top_indices_mrmr]
+  top_25_etfs_lrlr <- Scores$ETF[top_indices_lrlr]
+  
+  # Step 4: Create a data frame Scores with the top 25 ETFs from each column
+  ETF_chosen <- data.frame(HRHR = top_25_etfs_hrhr, MRMR = top_25_etfs_mrmr, LRLR = top_25_etfs_lrlr)
+  
+  return(ETF_chosen)
+}
+```
+
+
+```{r}
+top_etf_2014 <- get_top_etf("2014")
+top_etf_2015 <- get_top_etf("2015")
+top_etf_2016 <- get_top_etf("2016")
+top_etf_2017 <- get_top_etf("2017")
+top_etf_2018 <- get_top_etf("2018")
+top_etf_2019 <- get_top_etf("2019")
+top_etf_2020 <- get_top_etf("2020")
+top_etf_2021 <- get_top_etf("2021")
+top_etf_2022 <- get_top_etf("2022")
+```
+
+```{r}
+plot_merged_ETFs <- function(group = "HRHR") {
+
+  ETF_names <- scores_2022$ETF
+  empty_dataframe <- data.frame(ETF = ETF_names, stringsAsFactors = FALSE)
+
+  for (year in 2014:2022) {
+    empty_dataframe[[as.character(year)]] <- 0
+  }
+  for (i in 2014:2022) {
+    group_values <- get(paste0("top_etf_", i))[[group]]
+    matching_ETF <- group_values %in% empty_dataframe$ETF
+    
+    empty_dataframe[empty_dataframe$ETF %in% group_values, as.character(i)] <- ifelse(matching_ETF, 1, 0)
+  }
+  
+  empty_dataframe_long <- melt(empty_dataframe[1:47,], id.vars = "ETF", variable.name = "Year", value.name = "Change")
+  empty_dataframe_long$Year <- as.numeric(empty_dataframe_long$Year)
+
+  p1 <- ggplot(data = empty_dataframe_long, aes(x = Year, y = as.character(ETF), fill = Change)) +
+    geom_tile() +
+    labs(x = "Year", y = "ETF", title = paste("Change in ETF Selection Over Years (First Half) - Group:", group)) +
+    theme_minimal() +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+  empty_dataframe_long <- melt(empty_dataframe[48:94,], id.vars = "ETF", variable.name = "Year", value.name = "Change")
+  empty_dataframe_long$Year <- as.numeric(empty_dataframe_long$Year)
+
+  p2 <- ggplot(data = empty_dataframe_long, aes(x = Year, y = as.character(ETF), fill = Change)) +
+    geom_tile() +
+    labs(x = "Year", y = "ETF", title = paste("Change in ETF Selection Over Years (Second Half) - Group:", group)) +
+    theme_minimal() +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  
+  # Return a list containing both plots
+  return(list(p1, p2))
+}
+
+
+```
+
+## Plot Merged ETFs
+
+```{r}
+plot_merged_ETFs("HRHR")
+```
+
+```{r}
+plot_merged_ETFs("MRMR")
+```
+
+```{r}
+plot_merged_ETFs("LRLR")
+```
+
+
+
+```{r}
+get_top_etf_scores <- function(year) {
+  ETF_chosen <- get_top_etf(year)
+  ETF_measures <- prep_etf(year)
+  
+  Scores <- calculate_scores(ETF_measures)
+  
+  scores_hrhr <- Scores[match(ETF_chosen$HRHR, Scores$ETF), c("ETF", "HRHR")]
+  scores_mrmr <- Scores[match(ETF_chosen$MRMR, Scores$ETF), c("ETF", "MRMR")]
+  scores_lrlr <- Scores[match(ETF_chosen$LRLR, Scores$ETF), c("ETF", "LRLR")]
+
+  colnames(scores_hrhr)[2] <- "HRHR"
+  colnames(scores_mrmr)[2] <- "MRMR"
+  colnames(scores_lrlr)[2] <- "LRLR"
+  
+  Scores <- Reduce(function(x, y) merge(x, y, by="ETF", all=TRUE), list(scores_hrhr, scores_mrmr, scores_lrlr))
+  
+  row.names(Scores) <- Scores$ETF
+  Scores$ETF <- row.names(Scores)
+  
+  return(Scores)
+}
+```
+
+
+
+```{r}
+generate_heatmap <- function(year) {
+  scores <- get_top_etf_scores(year)
+  
+  melted_scores <- melt(scores, id.vars = "ETF", variable.name = "Profile", value.name = "Score")
+  
+  plot <- ggplot(melted_scores, aes(x = Profile, y = ETF, fill = Score)) +
+    geom_tile() +
+    scale_fill_gradient(low = "blue", high = "red") +
+    theme_minimal() +
+    labs(title = paste("ETF Screening Heatmap", year), x = "Profile", y = "ETF", fill = "Score") +
+    theme(axis.text.x = element_text(angle = 56, hjust = 1))
+  print(plot)
+}
+```
+
+## Generate Heatmaps
+
+```{r}
+# Generate heatmap for each year
+years <- c("2014", "2015", "2016", "2017", "2018", "2019", "2020", "2021")
+for (year in years) {
+  generate_heatmap(year)
+}
+```
+## Violin Plots on Risk Measure
+
+```{r}
+plot_merged_RiskMeasures <- function(year, risk_measure = "SharpeRatio") {
+  
+  top_etf <- get(paste0("top_etf_", year))
+  ETF_measures <- get(paste0("ETF_measures_", year))
+  
+  new_df <- data.frame(group = rep(names(top_etf), each = nrow(top_etf)),
+                       ETF = unlist(top_etf),
+                       stringsAsFactors = FALSE)
+  
+  new_df <- merge(new_df, ETF_measures, by = "ETF", all.x = TRUE)
+  
+  new_df$group1 <- factor(new_df$group, levels = c("HRHR", "MRMR", "LRLR"))
+  
+  p <- ggplot(new_df, aes(x = group1, y = !!rlang::sym(risk_measure))) + 
+    geom_violin() +
+    geom_boxplot(width = 0.1, fill = NA, colour = "black", outlier.shape = NA) +
+    ggtitle(paste("Violin plot of", risk_measure, "for year", year))
+  
+  return(p)
+}
+```
+
+
+```{r}
+plot_merged_RiskMeasures(2016, "MaxDrawdown") 
+```
+
+```{r}
+plot_merged_RiskMeasures(2018, "MaxDrawdown") # tail
+# check the scores, maybe other important features
+```
+
+
+
+# 3. Unit test on Risk Measure Packages
+
+
+## SharpeRatio
+
+SharpeRatio has default risk-free rate = 0, confidence level = .95, denominator uses Standard Deviation
+
+```{r}
+def_SharpeRatio <- function(returns, risk_free_rate) {
+  mean_return <- mean(returns)
+  sd_return <- sd(returns)
+  excess_return <- mean_return - risk_free_rate
+  sharpe_ratio <- excess_return / sd_return
+  return(sharpe_ratio)
+}
+```
+
+
+
+```{r}
+set.seed(123) # for reproducibility
+dates <- seq(as.Date("2022-01-01"), by = "day", length.out = 100)
+returns <- rnorm(length(dates), mean = 0.00, sd = 0.02)
+
+# Create an xts object for returns data
+returns_xts <- xts(returns, order.by = dates)
+  # Test case 1: Positive returns
+risk_free_rate_1 <- 0.02
+expected_sharpe_ratio_1 <- def_SharpeRatio(returns_xts, risk_free_rate_1)
+actual_sharpe_ratio_1 <- SharpeRatio(returns_xts, Rf = risk_free_rate_1, FUN = "StdDev")
+if (abs(expected_sharpe_ratio_1 - actual_sharpe_ratio_1) < 1e-10) {
+  cat("Test case 1 passed\n")
+} else {
+  cat("Test case 1 failed\n")
+}
+  
+```
+
+# 4. Calculate Porfolio Optimization Weights and returns
+
+### HRHR/MRMR/LRLR
+```{r}
+weights_returns_2015_H <- Get_portfolio_weights_and_returns(year = 2015)
+weights_returns_2016_H <- Get_portfolio_weights_and_returns(year = 2016)
+weights_returns_2017_H <- Get_portfolio_weights_and_returns(year = 2017)
+weights_returns_2018_H <- Get_portfolio_weights_and_returns(year = 2018)
+weights_returns_2019_H <- Get_portfolio_weights_and_returns(year = 2019)
+weights_returns_2020_H <- Get_portfolio_weights_and_returns(year = 2020)
+weights_returns_2021_H <- Get_portfolio_weights_and_returns(year = 2021)
+weights_returns_2022_H <- Get_portfolio_weights_and_returns(year = 2022)
+
+weights_returns_list_H <- list(
+  weights_returns_2015_H,
+  weights_returns_2016_H,
+  weights_returns_2017_H,
+  weights_returns_2018_H,
+  weights_returns_2019_H,
+  weights_returns_2020_H,
+  weights_returns_2021_H,
+  weights_returns_2022_H
+)
+
+weights_returns_2015_M <- Get_portfolio_weights_and_returns(year = 2015, ETFs_group = "MRMR")
+weights_returns_2016_M <- Get_portfolio_weights_and_returns(year = 2016, ETFs_group = "MRMR")
+weights_returns_2017_M <- Get_portfolio_weights_and_returns(year = 2017, ETFs_group = "MRMR")
+weights_returns_2018_M <- Get_portfolio_weights_and_returns(year = 2018, ETFs_group = "MRMR")
+weights_returns_2019_M <- Get_portfolio_weights_and_returns(year = 2019, ETFs_group = "MRMR")
+weights_returns_2020_M <- Get_portfolio_weights_and_returns(year = 2020, ETFs_group = "MRMR")
+weights_returns_2021_M <- Get_portfolio_weights_and_returns(year = 2021, ETFs_group = "MRMR")
+weights_returns_2022_M <- Get_portfolio_weights_and_returns(year = 2022, ETFs_group = "MRMR")
+
+weights_returns_list_M <- list(
+  weights_returns_2015_M,
+  weights_returns_2016_M,
+  weights_returns_2017_M,
+  weights_returns_2018_M,
+  weights_returns_2019_M,
+  weights_returns_2020_M,
+  weights_returns_2021_M,
+  weights_returns_2022_M
+)
+
+weights_returns_2015_L <- Get_portfolio_weights_and_returns(year = 2015, ETFs_group = "LRLR")
+weights_returns_2016_L <- Get_portfolio_weights_and_returns(year = 2016, ETFs_group = "LRLR")
+weights_returns_2017_L <- Get_portfolio_weights_and_returns(year = 2017, ETFs_group = "LRLR")
+weights_returns_2018_L <- Get_portfolio_weights_and_returns(year = 2018, ETFs_group = "LRLR")
+weights_returns_2019_L <- Get_portfolio_weights_and_returns(year = 2019, ETFs_group = "LRLR")
+weights_returns_2020_L <- Get_portfolio_weights_and_returns(year = 2020, ETFs_group = "LRLR")
+weights_returns_2021_L <- Get_portfolio_weights_and_returns(year = 2021, ETFs_group = "LRLR")
+weights_returns_2022_L <- Get_portfolio_weights_and_returns(year = 2022, ETFs_group = "LRLR")
+
+weights_returns_list_L <- list(
+  weights_returns_2015_L,
+  weights_returns_2016_L,
+  weights_returns_2017_L,
+  weights_returns_2018_L,
+  weights_returns_2019_L,
+  weights_returns_2020_L,
+  weights_returns_2021_L,
+  weights_returns_2022_L
+)
+
+```
+#5. Risk Measure Assessment
+
+### VaR
+
+
+```{r}
+GMV_VaR_all_years <- list()
+
+for (year_index in 1:(length(weights_returns_list) - 1)) {
+  
+  GMV_total_returns_current <- data.frame(row.names(weights_returns_list[[year_index]][[2]]))
+  GMV_total_returns_current["total_return"] <- rowSums(weights_returns_list[[year_index]][[2]])
+  
+  GMV_total_returns_next <- data.frame(row.names(weights_returns_list[[year_index + 1]][[2]]))
+  GMV_total_returns_next["total_return"] <- rowSums(weights_returns_list[[year_index + 1]][[2]])
+  
+  colnames(GMV_total_returns_current)[1] <- "Date"
+  colnames(GMV_total_returns_next)[1] <- "Date"
+  row.names(GMV_total_returns_current) <- GMV_total_returns_current$Date
+  row.names(GMV_total_returns_next) <- GMV_total_returns_next$Date
+  
+  GMV_VaR <- data.frame(VaR(GMV_total_returns_current[,-1]))
+  rownames(GMV_VaR)[1] <- 1
+  colnames(GMV_VaR)[1] <- "VaR"
+  
+  for (i in 1:11) {
+    #GMV_rolling <- GMV_total_returns_next[month(GMV_total_returns_next$Date) == i, -1]
+    GMV_rolling <- rbind(GMV_total_returns_current[month(row.names(GMV_total_returns_current)) > i, ],
+                                  GMV_total_returns_next[month(row.names(GMV_total_returns_next)) <= i, ])
+    GMV_rolling <- GMV_rolling[,-1]
+    VaR_rolling <- VaR(GMV_rolling)
+    colnames(VaR_rolling) <- "VaR"
+    GMV_VaR <- rbind(GMV_VaR, VaR_rolling)
+    rownames(GMV_VaR)[i + 1] <- i + 1
+  }
+  
+  GMV_VaR["Month"] <- rownames(GMV_VaR)
+  
+  GMV_VaR_all_years[[year_index]] <- GMV_VaR
+}
+
+
+```
+
+```{r}
+calculate_GMV_VaR_all_years <- function(weights_returns_list) {
+  GMV_VaR_all_years <- list()
+  
+  for (year_index in 1:(length(weights_returns_list) - 1)) {
+    GMV_total_returns_current <- data.frame(row.names(weights_returns_list[[year_index]][[4]]))
+    GMV_total_returns_current["total_return"] <- rowSums(weights_returns_list[[year_index]][[4]])
+    
+    GMV_total_returns_next <- data.frame(row.names(weights_returns_list[[year_index + 1]][[4]]))
+    GMV_total_returns_next["total_return"] <- rowSums(weights_returns_list[[year_index + 1]][[4]])
+    
+    colnames(GMV_total_returns_current)[1] <- "Date"
+    colnames(GMV_total_returns_next)[1] <- "Date"
+    row.names(GMV_total_returns_current) <- GMV_total_returns_current$Date
+    row.names(GMV_total_returns_next) <- GMV_total_returns_next$Date
+    
+    GMV_VaR <- data.frame(VaR = VaR(GMV_total_returns_current$total_return, method = "historical"))
+    rownames(GMV_VaR)[1] <- 1
+    
+  for (i in 1:11) {
+    GMV_rolling <- rbind(GMV_total_returns_current[month(row.names(GMV_total_returns_current)) > i, ],
+                                  GMV_total_returns_next[month(row.names(GMV_total_returns_next)) <= i, ])
+    GMV_rolling <- GMV_rolling[,-1]
+    VaR_rolling <- VaR(GMV_rolling)
+    colnames(VaR_rolling) <- "VaR"
+    GMV_VaR <- rbind(GMV_VaR, VaR_rolling)
+    rownames(GMV_VaR)[i + 1] <- i + 1
+  }
+    
+  GMV_VaR["Month"] <- rownames(GMV_VaR)
+  
+  GMV_VaR_all_years[[year_index]] <- GMV_VaR
+  }
+  
+  return(GMV_VaR_all_years)
+}
+```
+
+```{r}
+GMV_VaR_all_years_H <- calculate_GMV_VaR_all_years(weights_returns_list_H)
+GMV_VaR_all_years_M <- calculate_GMV_VaR_all_years(weights_returns_list_M)
+GMV_VaR_all_years_L <- calculate_GMV_VaR_all_years(weights_returns_list_L)
+```
+
+
+```{r}
+plot_list <- list() 
+
+for (i in seq_along(GMV_VaR_all_years)) {
+  GMV_VaR <- GMV_VaR_all_years[[i]]
+  
+  GMV_VaR$Month <- factor(GMV_VaR$Month, levels = as.character(1:12))
+  
+  year <- 2015 + i
+
+  p <- ggplot(GMV_VaR, aes(x = Month, y = VaR, group = 1)) +
+    geom_point() +
+    geom_line() +
+    labs(title = sprintf("VaR of GMV Portfolio of %d", year)) +
+    xlab("Month") + ylab("VaR")
+  
+  plot_list[[i]] <- p
+}
+
+if(length(plot_list) > 0) print(plot_list[[5]])
+
+```
+
+```{r}
+combined_data <- data.frame()
+
+for (i in seq_along(GMV_VaR_all_years)) {
+  
+  GMV_VaR <- GMV_VaR_all_years[[i]]
+  GMV_VaR$Month <- factor(GMV_VaR$Month, levels = as.character(1:12))
+  year <- 2015 + i
+  
+  GMV_VaR$Year <- as.factor(year)
+  
+  combined_data <- rbind(combined_data, GMV_VaR)
+}
+combined_data$Date <- with(combined_data, as.numeric(paste0(Year, ".", as.numeric(as.character(Month)))))
+
+ggplot(combined_data, aes(x = Date, y = VaR)) +
+  geom_line(aes(group = Year), alpha = 0.5) + 
+  geom_point(aes(color = Year), size = 2) + 
+  labs(title = "Sharpe Ratio Over Time",
+       x = "Date (Year.Month)",
+       y = "Sharpe Ratio") +
+  theme_minimal() +
+  scale_x_continuous(breaks = seq(min(combined_data$Date), max(combined_data$Date), by = 1)) # Adjust axis
+```
+
+
+```{r}
+combine_VaR_data <- function(VaR_list, type) {
+  combined_data <- data.frame()
+  
+  for (i in seq_along(VaR_list)) {
+    GMV_VaR <- VaR_list[[i]]
+    GMV_VaR$Month <- factor(GMV_VaR$Month, levels = as.character(1:12))
+    year <- 2015 + i
+    
+    GMV_VaR$Year <- as.factor(year)
+    GMV_VaR$Type <- type
+    
+    combined_data <- rbind(combined_data, GMV_VaR)
+  }
+  
+  combined_data$Date <- with(combined_data, as.numeric(paste0(Year, ".", as.numeric(as.character(Month)))))
+  
+  return(combined_data)
+}
+
+combined_data_H <- combine_VaR_data(GMV_VaR_all_years_H, "High Risk High Return")
+combined_data_M <- combine_VaR_data(GMV_VaR_all_years_M, "Median Risk Median Return")
+combined_data_L <- combine_VaR_data(GMV_VaR_all_years_L, "Low Risk Low Return")
+
+combined_all <- rbind(combined_data_H, combined_data_M, combined_data_L)
+
+ggplot(combined_all, aes(x = Date, y = VaR, color = Type, group = interaction(Type, Year))) +
+  geom_line(alpha = 0.7) +
+  geom_point(size = 2) +
+  labs(title = "VaR for Tangency Portfolio over Different ETF Groups",
+       x = "Date",
+       y = "Value at Risk") +
+  theme_minimal() +
+  scale_x_continuous(breaks = seq(min(combined_all$Date), max(combined_all$Date), by = 1)) +
+  scale_color_manual(values = c("High Risk High Return" = "red", "Median Risk Median Return" = "blue", "Low Risk Low Return" = "green"))
+```
+
+
+
+### Sharpe Ratio
+
+```{r}
+calculate_GMV_SR_all_years <- function(weights_returns_list) {
+  GMV_SR_all_years <- list()
+
+  for (year_index in 1:(length(weights_returns_list) - 1)) {
+    
+    GMV_total_returns_current <- data.frame(row.names(weights_returns_list[[year_index]][[4]]))
+    GMV_total_returns_current["total_return"] <- rowSums(weights_returns_list[[year_index]][[4]])
+    
+    GMV_total_returns_next <- data.frame(row.names(weights_returns_list[[year_index + 1]][[4]]))
+    GMV_total_returns_next["total_return"] <- rowSums(weights_returns_list[[year_index + 1]][[4]])
+    
+    colnames(GMV_total_returns_current)[1] <- "Date"
+    colnames(GMV_total_returns_next)[1] <- "Date"
+    row.names(GMV_total_returns_current) <- GMV_total_returns_current$Date
+    row.names(GMV_total_returns_next) <- GMV_total_returns_next$Date
+    GMV_total_returns_current$Date <- as.Date(GMV_total_returns_current$Date)
+    GMV_total_returns_next$Date <- as.Date(GMV_total_returns_next$Date)
+    
+    GMV_total_returns_current_xts <- xts(GMV_total_returns_current$total_return, order.by = GMV_total_returns_current$Date)
+    
+    GMV_SR <- data.frame(SharpeRatio(GMV_total_returns_current_xts, FUN = "StdDev"))
+    rownames(GMV_SR)[1] <- 1
+    colnames(GMV_SR)[1] <- "Sharpe_Ratio"
+    
+    for (i in 1:11) {
+      GMV_rolling <- rbind(GMV_total_returns_current[month(row.names(GMV_total_returns_current)) > i, ], GMV_total_returns_next[month(row.names(GMV_total_returns_next)) <= i, ])
+      GMV_rolling$Date <- as.Date(GMV_rolling$Date)
+      GMV_rolling_xts <- xts(GMV_rolling$total_return, order.by = GMV_rolling$Date)
+      SR_rolling <- SharpeRatio(GMV_rolling_xts, FUN = "StdDev")
+      colnames(SR_rolling) <- "Sharpe_Ratio"
+      GMV_SR <- rbind(GMV_SR, SR_rolling)
+      rownames(GMV_SR)[i + 1] <- i + 1
+    }
+    
+    GMV_SR["Month"] <- rownames(GMV_SR)
+    
+    GMV_SR_all_years[[year_index]] <- GMV_SR
+  }
+  
+  return(GMV_SR_all_years)
+}
+```
+
+```{r}
+GMV_SR_all_years_H <- calculate_GMV_SR_all_years(weights_returns_list_H)
+GMV_SR_all_years_M <- calculate_GMV_SR_all_years(weights_returns_list_M)
+GMV_SR_all_years_L <- calculate_GMV_SR_all_years(weights_returns_list_L)
+```
+
+
+```{r}
+GMV_SR_all_years <- list()
+
+for (year_index in 1:(length(weights_returns_list) - 1)) {
+  
+  GMV_total_returns_current <- data.frame(row.names(weights_returns_list[[year_index]][[2]]))
+  GMV_total_returns_current["total_return"] <- rowSums(weights_returns_list[[year_index]][[2]])
+  
+  GMV_total_returns_next <- data.frame(row.names(weights_returns_list[[year_index + 1]][[2]]))
+  GMV_total_returns_next["total_return"] <- rowSums(weights_returns_list[[year_index + 1]][[2]])
+  
+  colnames(GMV_total_returns_current)[1] <- "Date"
+  colnames(GMV_total_returns_next)[1] <- "Date"
+  row.names(GMV_total_returns_current) <- GMV_total_returns_current$Date
+  row.names(GMV_total_returns_next) <- GMV_total_returns_next$Date
+  GMV_total_returns_current$Date <- as.Date(GMV_total_returns_current$Date)
+  GMV_total_returns_next$Date <- as.Date(GMV_total_returns_next$Date)
+  
+  GMV_total_returns_current_xts <- xts(GMV_total_returns_current$total_return, order.by = GMV_total_returns_current$Date)
+  
+  GMV_SR <- data.frame(SharpeRatio(GMV_total_returns_current_xts, FUN = "StdDev"))
+  rownames(GMV_SR)[1] <- 1
+  colnames(GMV_SR)[1] <- "Sharpe_Ratio"
+  
+  for (i in 1:11) {
+    GMV_rolling <- rbind(GMV_total_returns_current[month(row.names(GMV_total_returns_current)) > i, ],
+                                  GMV_total_returns_next[month(row.names(GMV_total_returns_next)) <= i, ])
+    GMV_rolling$Date <- as.Date(GMV_rolling$Date)
+    GMV_rolling_xts <- xts(GMV_rolling$total_return, order.by = GMV_rolling$Date)
+    SR_rolling <- SharpeRatio(GMV_rolling_xts, FUN = "StdDev")
+    colnames(SR_rolling) <- "Sharpe_Ratio"
+    GMV_SR <- rbind(GMV_SR, SR_rolling)
+    rownames(GMV_SR)[i + 1] <- i + 1
+  }
+  
+  GMV_SR["Month"] <- rownames(GMV_SR)
+  
+  GMV_SR_all_years[[year_index]] <- GMV_SR
+}
+
+```
+
+
+```{r}
+combined_data <- data.frame()
+
+for (i in seq_along(GMV_SR_all_years)) {
+  
+  GMV_SR <- GMV_SR_all_years[[i]]
+  GMV_SR$Month <- factor(GMV_SR$Month, levels = as.character(1:12))
+  year <- 2015 + i
+  
+  GMV_SR$Year <- as.factor(year)
+  
+  combined_data <- rbind(combined_data, GMV_SR)
+}
+combined_data$Date <- with(combined_data, as.numeric(paste0(Year, ".", as.numeric(as.character(Month)))))
+
+ggplot(combined_data, aes(x = Date, y = Sharpe_Ratio)) +
+  geom_line(aes(group = Year), alpha = 0.5) + 
+  geom_point(aes(color = Year), size = 2) + 
+  labs(title = "Sharpe Ratio Over Time",
+       x = "Date (Year.Month)",
+       y = "Sharpe Ratio") +
+  theme_minimal() +
+  scale_x_continuous(breaks = seq(min(combined_data$Date), max(combined_data$Date), by = 1)) # Adjust axis
+```
+
+
+```{r}
+combine_SR_data <- function(SR_list, type) {
+  combined_data <- data.frame()
+  
+  for (i in seq_along(SR_list)) {
+    GMV_SR <- SR_list[[i]]
+    GMV_SR$Month <- factor(GMV_SR$Month, levels = as.character(1:12))
+    year <- 2015 + i
+    
+    # Add 'Year' and 'Type' columns
+    GMV_SR$Year <- as.factor(year)
+    GMV_SR$Type <- type
+    
+    combined_data <- rbind(combined_data, GMV_SR)
+  }
+  
+  combined_data$Date <- with(combined_data, as.numeric(paste0(Year, ".", as.numeric(as.character(Month)))))
+  
+  return(combined_data)
+}
+
+# Combine data for High, Medium, and Low SR datasets
+combined_data_H <- combine_SR_data(GMV_SR_all_years_H, "High Risk High Return")
+combined_data_M <- combine_SR_data(GMV_SR_all_years_M, "Median Risk Median Return")
+combined_data_L <- combine_SR_data(GMV_SR_all_years_L, "Low Risk Low Return")
+
+# Combine all into a single dataframe
+combined_all_SR <- rbind(combined_data_H, combined_data_M, combined_data_L)
+
+# Plotting
+ggplot(combined_all_SR, aes(x = Date, y = Sharpe_Ratio, color = Type, group = interaction(Type, Year))) +
+  geom_line(alpha = 0.7) +
+  geom_point(size = 2) +
+  labs(title = "Sharpe Ratio for Tangency Portfolio over Different ETF Groups",
+       x = "Date",
+       y = "Sharpe Ratio") +
+  theme_minimal() +
+  scale_x_continuous(breaks = seq(min(combined_all_SR$Date), max(combined_all_SR$Date), by = 1)) +
+  scale_color_manual(values = c("High Risk High Return" = "red", "Median Risk Median Return" = "blue", "Low Risk Low Return" = "green"))
+```
+
+
+# 6. GMV/Tangency weights graph
+
+## GMV weights
+
+```{r}
+GMV_2022_weights <- weights_returns_2022[[1]] # 25*12 since weights remain unchanged for each month
+Tangency_2022_weights <- weights_returns_2022[[3]]
+# Examine if there are any 20% weights, and reallocate
+# Assuming GMV_2022_weights is a matrix with 25 rows (ETFs) and 12 columns (months)
+adjusted_weights <- GMV_2022_weights # Create a copy to adjust
+```
+
+```{r}
+GMV_2022_weights_df <- GMV_2022_weights
+GMV_2022_weights_df$"ETF" = rownames(GMV_2022_weights)
+```
+
+
+```{r}
+GMV_2022_weights_df <- GMV_2022_weights
+GMV_2022_weights_df$"ETF" = rownames(GMV_2022_weights)
+
+GMV_2022_weights_long <- pivot_longer(GMV_2022_weights_df, 
+                                      cols = -ETF, # Assuming 'ETF' is the column with ETF names
+                                      names_to = "Month", 
+                                      values_to = "Weight")
+GMV_2022_weights_long$Month <- factor(GMV_2022_weights_long$Month, levels = as.character(1:12))
+
+long_positions <- GMV_2022_weights_long %>% filter(Weight > 0)
+short_positions <- GMV_2022_weights_long %>% filter(Weight < 0)
+
+long_positions_normalized <- long_positions %>%
+  group_by(Month) %>%
+  mutate(SumWeights = sum(Weight),       
+         Weight = Weight / SumWeights) %>% 
+  ungroup() %>%
+  select(-SumWeights) 
+
+short_positions_normalized <- short_positions %>%
+  group_by(Month) %>%
+  mutate(SumWeights = sum(Weight),       
+         Weight = Weight / SumWeights) %>% 
+  ungroup() %>%
+  select(-SumWeights) 
+
+unique_etfs <- union(long_positions_normalized$ETF, short_positions_normalized$ETF)
+
+nb.cols <- length(unique_etfs)
+mycolors <- colorRampPalette(brewer.pal(min(nb.cols, 12), "Set3"))(nb.cols)
+
+colors_named_vector <- setNames(mycolors, unique_etfs)
+
+long_positions_normalized$ETF <- factor(long_positions_normalized$ETF, levels = all_etfs)
+short_positions_normalized$ETF <- factor(short_positions_normalized$ETF, levels = all_etfs)
+
+all_etfs <- union(long_positions_normalized$ETF, short_positions_normalized$ETF)
+
+p_long <- ggplot(long_positions_normalized, aes(x = Month, y = Weight, fill = ETF)) +
+  geom_bar(stat = "identity", position = "stack") +
+  labs(title = "Long Portfolio Weights Across 2022", x = "Month", y = "Weight (%)") +
+  theme_minimal() +
+  scale_fill_manual(values = colors_named_vector) +
+  theme(legend.position = "bottom")
+
+p_short <- ggplot(short_positions_normalized, aes(x = Month, y = -Weight, fill = ETF)) + 
+  geom_bar(stat = "identity", position = "stack") +
+  labs(title = "Short Portfolio Weights Across 2022", x = "Month", y = "Weight (%)") +
+  theme_minimal() +
+  scale_fill_manual(values = colors_named_vector) +
+  theme(legend.position = "bottom")
+
+print(p_long)
+print(p_short)
+```
+
+
+
+```{r}
+long_proportions <- Tangency_2022_weights_df %>%
+  
+  select(-ETF) %>%
+  summarise(across(everything(), ~ sum(.x[.x > 0]))) %>%
+  pivot_longer(everything(), names_to = "Month", values_to = "Proportion")
+
+long_proportions$Month <- as.numeric(as.character(long_proportions$Month))
+
+p_long_proportion <- ggplot(long_proportions, aes(x = Month, y = Proportion)) +
+  geom_line(color = "blue") +  
+  geom_point(color = "red") + 
+  scale_x_continuous(breaks = 1:12) +  
+  labs(title = "Proportion of Long Positions Each Month in 2022", x = "Month", y = "Proportion of Longs") +
+  theme_minimal()
+
+print(p_long_proportion)
+
+```
+## Tangency Weights
+
+```{r}
+Tangency_2022_weights_df <- Tangency_2022_weights
+Tangency_2022_weights_df$"ETF" = rownames(Tangency_2022_weights)
+
+Tangency_2022_weights_long <- pivot_longer(Tangency_2022_weights_df, 
+                                      cols = -ETF, 
+                                      names_to = "Month", 
+                                      values_to = "Weight")
+Tangency_2022_weights_long$Month <- factor(Tangency_2022_weights_long$Month, levels = as.character(1:12))
+
+long_positions <- Tangency_2022_weights_long %>% filter(Weight > 0)
+short_positions <- Tangency_2022_weights_long %>% filter(Weight < 0)
+
+long_positions_normalized <- long_positions %>%
+  group_by(Month) %>%
+  mutate(SumWeights = sum(Weight),       
+         Weight = Weight / SumWeights) %>% 
+  ungroup() %>%
+  select(-SumWeights) 
+
+short_positions_normalized <- short_positions %>%
+  group_by(Month) %>%
+  mutate(SumWeights = sum(Weight),       
+         Weight = Weight / SumWeights) %>% 
+  ungroup() %>%
+  select(-SumWeights) 
+
+unique_etfs <- union(long_positions_normalized$ETF, short_positions_normalized$ETF)
+
+nb.cols <- length(unique_etfs)
+mycolors <- colorRampPalette(brewer.pal(min(nb.cols, 12), "Set3"))(nb.cols)
+
+colors_named_vector <- setNames(mycolors, unique_etfs)
+
+long_positions_normalized$ETF <- factor(long_positions_normalized$ETF, levels = all_etfs)
+short_positions_normalized$ETF <- factor(short_positions_normalized$ETF, levels = all_etfs)
+
+all_etfs <- union(long_positions_normalized$ETF, short_positions_normalized$ETF)
+
+p_long <- ggplot(long_positions_normalized, aes(x = Month, y = Weight, fill = ETF)) +
+  geom_bar(stat = "identity", position = "stack") +
+  labs(title = "Long Portfolio Weights Across 2022", x = "Month", y = "Weight (%)") +
+  theme_minimal() +
+  scale_fill_manual(values = colors_named_vector) +
+  theme(legend.position = "bottom")
+
+p_short <- ggplot(short_positions_normalized, aes(x = Month, y = -Weight, fill = ETF)) + # Notice the negative Weight to flip bars
+  geom_bar(stat = "identity", position = "stack") +
+  labs(title = "Short Portfolio Weights Across 2022", x = "Month", y = "Weight (%)") +
+  theme_minimal() +
+  scale_fill_manual(values = colors_named_vector) +
+  theme(legend.position = "bottom")
+
+print(p_long)
+print(p_short)
+```
+```{r}
+long_proportions <- Tangency_2022_weights_df %>%
+  
+  select(-ETF) %>%
+
+  summarise(across(everything(), ~ sum(.x[.x > 0]))) %>%
+  pivot_longer(everything(), names_to = "Month", values_to = "Proportion")
+
+long_proportions$Month <- as.numeric(as.character(long_proportions$Month))
+
+p_long_proportion <- ggplot(long_proportions, aes(x = Month, y = Proportion)) +
+  geom_line(color = "blue") +  
+  geom_point(color = "red") + 
+  scale_x_continuous(breaks = 1:12) +  
+  labs(title = "Proportion of Long Positions Each Month in 2022", x = "Month", y = "Proportion of Longs") +
+  theme_minimal()
+
+print(p_long_proportion)
+```
+
+
+# 7. Concentration Test
+
+
+Iterative Method:
+
+```{r}
+adjust_weights_iterative <- function(adjusted_weights, lower_bound, upper_bound) {
+  for (col in 1:ncol(adjusted_weights)) {
+    repeat {
+      outliers <- which(adjusted_weights[, col] <= lower_bound | adjusted_weights[, col] >= upper_bound)
+
+      new_outliers <- which(adjusted_weights[, col] < lower_bound | adjusted_weights[, col] > upper_bound)
+      if (length(new_outliers) == 0) break
+      
+      adjusted_weights[new_outliers, col] <- ifelse(adjusted_weights[new_outliers, col] < lower_bound, lower_bound, upper_bound)
+      
+      excess_deficit <- 1 - sum(adjusted_weights[, col])
+      valid_indices <- setdiff(1:nrow(adjusted_weights), outliers)
+      
+      
+      
+      reallocation_per_valid <- adjusted_weights[valid_indices, col] / sum(adjusted_weights[valid_indices, col]) * excess_deficit
+
+      adjusted_weights[valid_indices, col] <- adjusted_weights[valid_indices, col] + reallocation_per_valid
+      
+    }
+  }
+  
+  return(adjusted_weights)
+}
+
+GMV_2022_adjusted_weights_20percent <- adjust_weights_iterative(GMV_2022_weights, -0.2, 0.2)
+GMV_2022_adjusted_weights_30percent <- adjust_weights_iterative(GMV_2022_weights, -0.3, 0.3)
+GMV_2022_adjusted_weights_40percent <- adjust_weights_iterative(GMV_2022_weights, -0.4, 0.4)
+GMV_2022_adjusted_weights_50percent <- adjust_weights_iterative(GMV_2022_weights, -0.5, 0.5)
+```
+
+
+
+$$
+D_t = \frac{\sigma^2_{Port}}{\sum_{i=1}^{25} w_i^2\sigma_i^2}
+$$
+## Adjusted Weights Graph
+```{r}
+GMV_2022_weights_df <- GMV_2022_adjusted_weights_20percent
+GMV_2022_weights_df$"ETF" = rownames(GMV_2022_adjusted_weights_20percent)
+
+GMV_2022_weights_long <- pivot_longer(GMV_2022_weights_df, 
+                                      cols = -ETF, # Assuming 'ETF' is the column with ETF names
+                                      names_to = "Month", 
+                                      values_to = "Weight")
+GMV_2022_weights_long$Month <- factor(GMV_2022_weights_long$Month, levels = as.character(1:12))
+
+# Split the data into long and short positions
+long_positions <- GMV_2022_weights_long %>% filter(Weight > 0)
+short_positions <- GMV_2022_weights_long %>% filter(Weight < 0)
+
+long_positions_normalized <- long_positions %>%
+  group_by(Month) %>%
+  mutate(SumWeights = sum(Weight),       # Calculate the sum of weights for the month
+         Weight = Weight / SumWeights) %>% # Divide by the sum to normalize
+  ungroup() %>%
+  select(-SumWeights) 
+
+short_positions_normalized <- short_positions %>%
+  group_by(Month) %>%
+  mutate(SumWeights = sum(Weight),       # Calculate the sum of weights for the month
+         Weight = Weight / SumWeights) %>% # Divide by the sum to normalize
+  ungroup() %>%
+  select(-SumWeights) 
+
+unique_etfs <- union(long_positions_normalized$ETF, short_positions_normalized$ETF)
+
+# Generate a color palette that has as many colors as there are unique ETFs
+nb.cols <- length(unique_etfs)
+mycolors <- colorRampPalette(brewer.pal(min(nb.cols, 12), "Set3"))(nb.cols)
+
+# Create a named vector of colors with ETF names
+colors_named_vector <- setNames(mycolors, unique_etfs)
+
+long_positions_normalized$ETF <- factor(long_positions_normalized$ETF, levels = all_etfs)
+short_positions_normalized$ETF <- factor(short_positions_normalized$ETF, levels = all_etfs)
+
+all_etfs <- union(long_positions_normalized$ETF, short_positions_normalized$ETF)
+
+p_long <- ggplot(long_positions_normalized, aes(x = Month, y = Weight, fill = ETF)) +
+  geom_bar(stat = "identity", position = "stack") +
+  labs(title = "Long Portfolio Adjusted Weights Across 2022", x = "Month", y = "Weight (%)") +
+  theme_minimal() +
+  scale_fill_manual(values = colors_named_vector) +
+  theme(legend.position = "bottom")
+
+p_short <- ggplot(short_positions_normalized, aes(x = Month, y = -Weight, fill = ETF)) + # Notice the negative Weight to flip bars
+  geom_bar(stat = "identity", position = "stack") +
+  labs(title = "Short Portfolio Adjusted Weights Across 2022", x = "Month", y = "Weight (%)") +
+  theme_minimal() +
+  scale_fill_manual(values = colors_named_vector) +
+  theme(legend.position = "bottom")
+
+print(p_long)
+print(p_short)
+```
+
+## Diversification Measure
+
+
+```{r}
+calculate_diversification_measures <- function(year, ETFs, original_weights, lower_bound, upper_bound) {
+  adjusted_weights <- adjust_weights_iterative(original_weights, lower_bound, upper_bound)
+  
+  adjusted_weights_thresholded <- adjusted_weights
+  indices <- which(adjusted_weights > -0.001 & adjusted_weights < 0.001, arr.ind = TRUE)
+
+  adjusted_weights_thresholded[indices] <- 0
+  returns_year <- One_year_daily_return(ETFs, year = year)
+  expanded_months <- month(rownames(returns_year))
+  selected_weights <- adjusted_weights[, expanded_months]
+  portfolio_return <- t(selected_weights * returns_year)
+  row.names(portfolio_return) <- row.names(returns_year)
+  
+  portfolio_var_monthly <- numeric(12)
+  etf_var_monthly <- numeric(12)
+  diversification_measure <- numeric(12)
+  
+  for (i in 1:12) {
+    month_indices <- which(month(row.names(portfolio_return)) == i)
+    port_var <- var(rowSums(portfolio_return[month_indices, ]))
+    
+    portfolio_var_monthly[i] <- port_var
+    
+    individual_variances <- apply(portfolio_return[month_indices, ], 2, var)
+    sum_etf_variances <- sum((adjusted_weights_thresholded[, i])^2 * individual_variances)
+    
+    etf_var_monthly[i] <- sum_etf_variances
+    diversification_measure[i] <- port_var / sum_etf_variances
+  }
+  
+  return(list(
+    portfolio_var_monthly = portfolio_var_monthly,
+    etf_var_monthly = etf_var_monthly,
+    diversification_measure = diversification_measure
+  ))
+}
+
+
+results <- calculate_diversification_measures(
+  year = 2022,
+  ETFs = ETFs, 
+  original_weights = GMV_2022_weights, 
+  lower_bound = -0.4,
+  upper_bound = 0.4
+)
+```
+
+
+
+```{r}
+bounds <- c(0.2, 0.3, 0.4, 0.5,100)
+
+div_measures_list <- list()
+
+for (bound in bounds) {
+  results <- calculate_diversification_measures(
+    year = 2022,
+    ETFs = ETFs, 
+    original_weights = GMV_2022_weights, 
+    lower_bound = -bound,
+    upper_bound = bound
+  )
+
+  div_measures_list[[paste0("Bounds ±", bound)]] <- results$diversification_measure
+}
+
+months <- 1:12
+
+div_measures_df <- do.call(rbind, lapply(1:length(div_measures_list), function(i) {
+  data.frame(Month = months,
+             DiversificationMeasure = div_measures_list[[i]],
+             Bounds = names(div_measures_list)[i])
+}))
+
+ggplot(div_measures_df, aes(x = Month, y = DiversificationMeasure, color = Bounds)) +
+  geom_line() +
+  geom_point() +
+  theme_minimal() +
+  labs(title = "Diversification Measure by Month for Different Bounds in GMV 2022",
+       x = "Month",
+       y = "Diversification Measure") +
+  scale_color_brewer(palette = "Set1") +
+  theme(legend.title = element_text(size = 12), legend.text = element_text(size = 10))
+```
+
+
+
+
+```{r}
+bounds <- c(0.2, 0.3, 0.4, 0.5,100)
+
+
+div_measures_list <- list()
+
+for (bound in bounds) {
+  results <- calculate_diversification_measures(
+    year = 2022,
+    ETFs = ETFs, 
+    original_weights = Tangency_2022_weights, 
+    lower_bound = -bound,
+    upper_bound = bound
+  )
+  
+  div_measures_list[[paste0("Bounds ±", bound)]] <- results$diversification_measure
+}
+
+months <- 1:12
+
+div_measures_df <- do.call(rbind, lapply(1:length(div_measures_list), function(i) {
+  data.frame(Month = months,
+             DiversificationMeasure = div_measures_list[[i]],
+             Bounds = names(div_measures_list)[i])
+}))
+
+ggplot(div_measures_df, aes(x = Month, y = DiversificationMeasure, color = Bounds)) +
+  geom_line() +
+  geom_point() +
+  theme_minimal() +
+  labs(title = "Diversification Measure by Month for Different Bounds in Tangency 2022",
+       x = "Month",
+       y = "Diversification Measure") +
+  scale_color_brewer(palette = "Set1") +
+  theme(legend.title = element_text(size = 12), legend.text = element_text(size = 10))
+```
+
+
+# 8. Efficient Frontier
+
+
+```{r}
+calculate_portfolio_metrics <- function(weights_returns) {
+  # create 1000 portfolio weights (omegas)
+  x_weights <- seq(from = -3, to = 3, length.out = 100) # change this
+
+  # create a data.frame that contains the weights for the two portfolios
+  two_assets <- data.frame(wx = x_weights, wy = 1 - x_weights)
+  wx <- two_assets$wx 
+  wy <- two_assets$wy
+  
+  r_t <- data.frame(rowSums(weights_returns[[4]])) # Tangency
+  r_gmv <- data.frame(rowSums(weights_returns[[2]])) # GMV
+  
+  df_yearly <- data.frame(cbind(r_gmv, r_t))
+  colnames(df_yearly) <- c("x", "y")
+  
+  GMV_returns_monthly_lis <- c()
+  Tangency_returns_monthly_lis <- c()
+  
+  GMV_returns_daily_lis <- c()
+  Tangency_returns_daily_lis <- c()
+
+  for (month in 1:12) {
+    # Assuming row.names(df_yearly) can be converted to Date and has a 'month' attribute
+    df_monthly <- df_yearly[month(lubridate::ymd(row.names(df_yearly))) == month,]
+    
+    # Calculate mean and standard deviation for each asset
+    er_x <- mean(df_monthly$x)
+    er_y <- mean(df_monthly$y)
+    
+    GMV_returns_daily_lis <- c(GMV_returns_daily_lis, df_monthly$x)
+    Tangency_returns_daily_lis <- c(Tangency_returns_daily_lis, df_monthly$y)
+    
+    GMV_returns_monthly_lis <- c(GMV_returns_monthly_lis, er_x)
+    Tangency_returns_monthly_lis <- c(Tangency_returns_monthly_lis, er_y)
+    
+    sd_x <- sd(df_monthly$x)
+    sd_y <- sd(df_monthly$y)
+    
+    # Calculate covariance between assets
+    cov_xy <- cov(df_monthly$x, df_monthly$y)
+    
+    # Calculate the mean and standard deviation for the portfolio with weights wx and wy
+    two_assets[paste0("mean_", month)] <- wx * er_x + wy * er_y
+    two_assets[paste0("sd_", month)] <- sqrt(wx^2 * sd_x^2 + wy^2 * sd_y^2 + 2 * wx * wy * cov_xy)
+  }
+
+  return (two_assets)
+}
+```
+
+```{r}
+# Now you can call this function with different datasets:
+two_assets_H <- calculate_portfolio_metrics(weights_returns_2022_H)
+two_assets_M <- calculate_portfolio_metrics(weights_returns_2022_M)
+two_assets_L <- calculate_portfolio_metrics(weights_returns_2022_L)
+
+```
+
+
+Apply concentration cap, at maybe 20%, and reallocate the weights to the other assets. Assets weights if change according to website. Plot the weights and vertical lines on change policy 
+
+
+
+```{r}
+# Combine datasets with an identifier
+two_assets_H$type <- 'H'
+two_assets_M$type <- 'M'
+two_assets_L$type <- 'L'
+
+# Assuming two_assets_H, two_assets_M, two_assets_L are already defined as per the previous steps
+combined_assets <- rbind(two_assets_H, two_assets_M, two_assets_L)
+
+p <- ggplot() +
+  geom_point(data = combined_assets, aes(x = sd_1, y = mean_1, color = type), shape = 17) + # Month 1 in blue
+  geom_point(data = combined_assets, aes(x = sd_10, y = mean_10, color = type), shape = 15) + # Month 2 in red
+  labs(x = "Target Risk", y = "Target Return", color = "ETF type", shape = "type") +
+  scale_color_manual(values = c("H" = "red", "M" = "green", "L" = "blue")) + # Specify shapes for H, M, L
+  scale_shape_manual(values = c("Month 1" = 17, "Month 10" = 15))+
+  scale_x_continuous(limits = c(0, 0.001)) +
+  scale_y_continuous(limits = c(-0.001/2, 0.001/2)) +
+  ggtitle("Opportunity Frontier for 2022.1 & 2022.12") +
+  theme(legend.position = "bottom")
+
+print(p)
+```
+
+
+  

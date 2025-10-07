@@ -1,0 +1,862 @@
+---
+title: "Portfolio Optimization Modified"
+author: "Haoran Yan"
+date: "2023-12-04"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+#0. Import libraries
+
+```{r}
+library(robust)
+library(MASS)
+library(ggplot2)
+library(ggExtra)
+library(gplots)
+library(RConics)
+library(tidyr)
+library(tidyverse)
+library(readr)
+library(PortfolioAnalytics)
+library(ROI)
+library(ROI.plugin.quadprog)
+library(ROI.plugin.glpk)
+library(TTR)
+library(quantmod)
+library(PerformanceAnalytics)
+library(tidyquant)
+library(xts) 
+library(highcharter)
+library(purrr)
+library(dplyr)
+library(fredr)
+library(FSA)
+library(httr)
+library(pander)
+library(ggthemes)
+```
+
+#1. Select three groups of ETFs
+
+Select the ETFs based on scoring rule and risk adjusted weights. Here are the ETFs:
+
+```{r}
+#MRMR_etfs -c(9,20) need to exclude ICSH, USFR if use cov.mcd
+
+MRMR_etfs = c("ANGL","BIL","BSV","FLOT","FLRN","FTSM","HYD","HYMB","ICSH","IGSB","LMBS","MINT","PGX","SHV" ,"SPSB","SPTS","STIP","SUB","TFLO","USFR","VTIP")
+
+HRHR_etfs = c("ANGL","BIL","FLOT","FLRN","FTSM","HYD","HYMB","ICSH","IGSB","LMBS","MINT","PFF" ,"PGX","SHM","SHV","SPSB","TFLO","USFR","VGSH")
+
+LRLR_etfs = c("ANGL","BIL","BSV","FLOT","FLRN","FTSM","HYD","HYMB","ICSH","IGSB","MINT","PGX", 
+"SHV","SPSB","SPTS","STIP","SUB","TFLO","USFR")
+```
+# ---------------------------------------------------
+# 2. Define functions for calculation
+
+## a) Calculate the daily returns for one year, return a data frame
+```{r}
+One_year_daily_return <- function(ETFs, year) {
+  from <- paste0(year, "-01-01")
+  to <- paste0(year, "-12-31")
+  
+  yearly_data = lapply(ETFs, FUN = function(x) {
+    ROC(Ad(getSymbols(x, from = from, to = to,   auto.assign = FALSE)),
+        type = "discrete") * 100
+})  #%returns
+
+  yearly_return = as.data.frame(do.call(merge, yearly_data))
+  # change column names
+  colnames(yearly_return) = gsub(".AX.Adjusted", "", colnames(yearly_return))
+  # remove the first row of missing values
+  yearly_return = yearly_return[-1, ]
+  yearly_return = data.frame(Date = as.Date(row.names(yearly_return)), yearly_return)
+  
+  #row.names(yearly_return) = NULL
+  return(yearly_return) 
+}
+```
+
+## b) Calculate the GMV weights based on return of the previous period
+
+```{r}
+GMV_weights <- function(data){
+  Sigma_inv <- solve(cov(data), tol = 1e-43) # manually set a tolerance rate
+  one_n <- rep(1,ncol(data))
+  GMV_weights <- Sigma_inv%*%one_n/(t(one_n)%*%Sigma_inv%*%one_n)[1]
+
+  return(GMV_weights)
+}
+  
+```
+
+## c) Calculate the GMV monthly weights and the daily weighted/updated return for a year
+
+```{r}
+GMV_monthly_weights_and_returns <- function(ETFs, year, initial_weights) {
+  
+  yearly_return = One_year_daily_return(ETFs, year)
+  
+  months <- unique(month(yearly_return$Date))
+  current_weights <- initial_weights # weights for January
+  weights_df <- as.data.frame(initial_weights)
+  updated_return <- data.frame()
+    
+for (month in months) {
+  # get the return for each month without the date
+  monthly_data <- yearly_return[month(yearly_return$Date) == month, ] 
+  
+  updated_return <- rbind(updated_return, cbind(monthly_data[,1],data.frame(mapply(FUN = `*`, monthly_data[,2:ncol(yearly_return)], current_weights))))
+  
+  # initialize with asset names uses time series data
+  monthly_data_zoo = zoo(monthly_data[, -1], order.by = as.Date(monthly_data$Date))
+
+  GMV_weights = as.double(GMV_weights(monthly_data_zoo)) # weights for next month
+  
+  colnames(weights_df)[month] <- paste(year,as.character(month))
+  weights_df <- cbind(weights_df, GMV_weights)
+  #colnames(weights_df)[month] <- paste(year,as.character(month))
+  
+  current_weights <- GMV_weights
+  
+}
+  
+  weights_df <- weights_df[,-13] # exclude the last weights calculated based on Dec.
+  colnames(updated_return)[1] <- "Date"
+  weights_and_returns = list(weights_df, updated_return)
+  return (weights_and_returns)
+}
+```
+
+
+## d) Calculate the Tangency weights based on return of the previous period
+
+```{r}
+Tangency_weights <- function(data, rf = 0.00){
+  Sigma_inv <- solve(cov(data), tol = 1e-43) # manually set a tolerance rate
+  mu <- colMeans(data)
+  riskfree_rate <- rep(rf, length(mu))
+
+  tangency_weights <- Sigma_inv%*%(mu - riskfree_rate)/(t(rep(1,length(mu))%*%Sigma_inv%*%(mu - riskfree_rate)))[1]
+
+  return(tangency_weights)
+}
+```
+
+
+## e) Calculate the Tangency monthly weights and the daily weighted/updated return for a year
+
+```{r}
+Tangency_monthly_weights_and_returns <- function(ETFs, year, initial_weights, rf = 0) {
+  yearly_return = One_year_daily_return(ETFs, year)
+  
+  months <- unique(month(yearly_return$Date))
+  current_weights <- initial_weights # gets updated every loop
+  weights_df <- as.data.frame(initial_weights)
+  updated_return <- data.frame()
+
+for (month in months) {
+  # get the return for each month without the date
+  monthly_data <- yearly_return[month(yearly_return$Date) == month, ] 
+  
+  updated_return <- rbind(updated_return, cbind(monthly_data[,1],data.frame(mapply(FUN = `*`, monthly_data[,2:ncol(yearly_return)], current_weights))))
+  
+  # initialize with asset names uses time series data
+  monthly_data_zoo = zoo(monthly_data[, -1], order.by = as.Date(monthly_data$Date))
+
+  tangency_weights = as.double(Tangency_weights(monthly_data_zoo, rf = rf))
+  
+  weights_df <- cbind(weights_df, tangency_weights)
+  colnames(weights_df)[month] <- paste(year,as.character(month))
+  
+  current_weights <- tangency_weights
+  
+  
+}
+  weights_df <- weights_df[,-13] # exclude the last weights calculated based on Dec.
+  colnames(updated_return)[1] <- "Date"
+  weights_and_returns = list(weights_df, updated_return)
+  return (weights_and_returns)
+}
+```
+
+# --------------------------------------------------------------------
+# 3. Construct the weights and returns from 2016-2022
+
+## a) 2016
+
+```{r}
+
+# GMV
+daily_return_2015 <- One_year_daily_return(MRMR_etfs, 2015)
+daily_return_2015_zoo = zoo(daily_return_2015[, -1], order.by = as.Date(daily_return_2015$Date)) 
+GMV_start_weights_2016 = GMV_weights(daily_return_2015_zoo)
+
+GMV_2016 <- GMV_monthly_weights_and_returns(MRMR_etfs, 2016, GMV_start_weights_2016)
+GMV_monthly_weights2016 <- GMV_2016[[1]]
+GMV_updated_returns2016 <- GMV_2016[[2]]
+
+# Tangency
+Tangency_start_weights_2016 = Tangency_weights(daily_return_2015_zoo)
+
+rf = 0.02
+Tangency_2016 <- Tangency_monthly_weights_and_returns(MRMR_etfs, 2016, Tangency_start_weights_2016)
+Tangency_monthly_weights2016 <- Tangency_2016[[1]]
+Tangency_updated_returns2016 <- Tangency_2016[[2]]
+```
+
+
+```{r}
+head(Tangency_monthly_weights2016)
+```
+Check if the weights sum up to 1
+
+```{r}
+colSums(Tangency_monthly_weights2019)
+colSums(GMV_monthly_weights2022)
+```
+
+## b) 2017
+
+```{r}
+# GMV
+daily_return_2016 <- One_year_daily_return(MRMR_etfs, 2016)
+daily_return_2016_zoo = zoo(daily_return_2016[, -1], order.by = as.Date(daily_return_2016$Date)) 
+GMV_start_weights_2017 = GMV_weights(daily_return_2016_zoo)
+
+GMV_2017 <- GMV_monthly_weights_and_returns(MRMR_etfs, 2017, GMV_start_weights_2017)
+GMV_monthly_weights2017 <- GMV_2017[[1]]
+GMV_updated_returns2017 <- GMV_2017[[2]]
+
+# Tangency
+Tangency_start_weights_2017 = Tangency_weights(daily_return_2016_zoo)
+
+rf = 0.02
+Tangency_2017 <- Tangency_monthly_weights_and_returns(MRMR_etfs, 2017, Tangency_start_weights_2017)
+Tangency_monthly_weights2017 <- Tangency_2017[[1]]
+Tangency_updated_returns2017 <- Tangency_2017[[2]]
+```
+
+
+```{r}
+# 2017.1 - 2017. 12 GMV VaR
+
+GMV_total_returns2016 <- data.frame(GMV_updated_returns2016$Date)
+GMV_total_returns2016["total_return"] <- rowSums(GMV_updated_returns2016[,-1])
+
+GMV_total_returns2017 <- data.frame(GMV_updated_returns2017$Date)
+GMV_total_returns2017["total_return"] <- rowSums(GMV_updated_returns2017[,-1])
+
+colnames(GMV_total_returns2016)[1] <- "Date"
+colnames(GMV_total_returns2017)[1] <- "Date"
+
+
+GMV_VaR = data.frame(VaR(GMV_total_returns2016))
+colnames(GMV_VaR) <- "VaR"
+rownames(GMV_VaR)[1] <- 1
+
+
+for (i in 1:11){
+  
+  GMV_rolling <- GMV_total_returns2017[month(GMV_total_returns2017$Date) == i, -1]
+  VaR_rolling <- VaR(GMV_rolling)
+  colnames(VaR_rolling) = "VaR"
+  GMV_VaR <- rbind(GMV_VaR,VaR_rolling)
+  rownames(GMV_VaR)[i+1] <- i+1
+}
+
+GMV_VaR["Month"] <- rownames(GMV_VaR)
+
+#GMV_total_returns2016[(month(GMV_total_returns2016$Date) > 1), ]
+
+#month(GMV_total_returns2016$Date) <= 1
+```
+
+
+```{r}
+GMV_VaR$Month <- factor(GMV_VaR$Month, levels = as.character(1:12))
+ggplot(GMV_VaR, aes(x = Month, y = VaR, group = 1)) +
+  geom_point() +
+  geom_line() +
+  labs(title = "VaR of GMV Portfolio in 2017")
+```
+
+
+```{r}
+# 2017.1 - 2017. 12 Tangency VaR
+
+Tangency_total_returns2016 <- data.frame(Tangency_updated_returns2016$Date)
+Tangency_total_returns2016["total_return"] <- rowSums(Tangency_updated_returns2016[,-1])
+
+Tangency_total_returns2017 <- data.frame(Tangency_updated_returns2017$Date)
+Tangency_total_returns2017["total_return"] <- rowSums(Tangency_updated_returns2017[,-1])
+
+colnames(Tangency_total_returns2016)[1] <- "Date"
+colnames(Tangency_total_returns2017)[1] <- "Date"
+
+
+Tangency_VaR = data.frame(VaR(Tangency_total_returns2016))
+colnames(Tangency_VaR) <- "VaR"
+rownames(Tangency_VaR)[1] <- 1
+
+
+for (i in 1:11){
+  
+  Tangency_rolling <- rbind(Tangency_total_returns2016[(month(Tangency_total_returns2016$Date) > i), ],Tangency_total_returns2017[month(Tangency_total_returns2017$Date) <= i, ])
+  VaR_rolling <- VaR(Tangency_rolling)
+  colnames(VaR_rolling) = "VaR"
+  Tangency_VaR <- rbind(Tangency_VaR,VaR_rolling)
+  rownames(Tangency_VaR)[i+1] <- i+1
+}
+
+Tangency_VaR["Month"] <- rownames(Tangency_VaR)
+
+#GMV_total_returns2016[(month(GMV_total_returns2016$Date) > 1), ]
+
+#month(GMV_total_returns2016$Date) <= 1
+```
+
+Testing
+
+```{r}
+# 2017.1 - 2017. 12 Tangency VaR
+
+Tangency_total_returns2016 <- data.frame(Tangency_updated_returns2016$Date)
+Tangency_total_returns2016["total_return"] <- rowSums(Tangency_updated_returns2016[,-1])
+
+Tangency_total_returns2017 <- data.frame(Tangency_updated_returns2017$Date)
+Tangency_total_returns2017["total_return"] <- rowSums(Tangency_updated_returns2017[,-1])
+
+colnames(Tangency_total_returns2016)[1] <- "Date"
+colnames(Tangency_total_returns2017)[1] <- "Date"
+
+
+Tangency_VaR = data.frame(VaR(Tangency_total_returns2016))
+colnames(Tangency_VaR) <- "VaR"
+rownames(Tangency_VaR)[1] <- 1
+
+
+for (i in 1:11){
+  
+  Tangency_rolling <- Tangency_total_returns2017[(month(Tangency_total_returns2017$Date) == i),-1]
+  VaR_rolling <- VaR(Tangency_rolling)
+  colnames(VaR_rolling) = "VaR"
+  Tangency_VaR <- rbind(Tangency_VaR,VaR_rolling)
+  rownames(Tangency_VaR)[i+1] <- i+1
+}
+
+Tangency_VaR["Month"] <- rownames(Tangency_VaR)
+
+#GMV_total_returns2016[(month(GMV_total_returns2016$Date) > 1), ]
+Tangency_updated_returns2017[(month(Tangency_updated_returns2017$Date) == i),-1]
+#month(GMV_total_returns2016$Date) <= 1
+```
+
+
+
+```{r}
+Tangency_VaR$Month <- factor(Tangency_VaR$Month, levels = as.character(1:12))
+p <- ggplot(Tangency_VaR, aes(x = Month, y = VaR, group = 1)) +
+  geom_point() +
+  geom_line() +
+  labs(title = "VaR of Tangency Portfolio in 2017")
+
+ggsave("VaR_Tangency_2017.png", plot = p, width = 6, height = 4, dpi = 300)
+```
+
+
+```{r}
+# 2017.1 - 2017. 12 efficient frontier
+port = portfolio.spec(assets = c(colnames(daily_return_2017[,-1])))
+
+# add full investment contraint
+port = add.constraint(portfolio = port, type = "full_investment")
+
+port_msd = add.objective(portfolio = port, type = "risk", name = "StdDev")
+
+minvar_ef = create.EfficientFrontier(R = daily_return_2017[,-1], portfolio = port_msd,type = "mean-StdDev")
+
+chart.EfficientFrontier(minvar_ef, match.col = "StdDev", type = "l", tangent.line = FALSE,
+    chart.assets = TRUE)
+
+eff_front2 = portfolioFrontier(as.timeSeries(daily_return_2017[,-1]))
+tailoredFrontierPlot(eff_front2, sharpeRatio = FALSE, risk = "Sigma")
+
+
+```
+
+
+```{r}
+
+for (i in 1:11){
+  
+  GMV_rolling <- rbind(GMV_total_returns2016[-month(GMV_total_returns2016$Date) != i, ],GMV_total_returns2017[month(GMV_total_returns2017$Date) == i, ])
+  VaR_rolling <- VaR(GMV_rolling)
+  colnames(VaR_rolling) = "VaR"
+  GMV_VaR <- rbind(GMV_VaR,VaR_rolling)
+  rownames(GMV_VaR)[i+1] <- i+1
+}
+
+GMV_VaR["Month"] <- rownames(GMV_VaR)
+
+daily_return_2017_9 <- rbind(daily_return_2016[month(daily_return_2017$Date) > 8, ],daily_return_2017[month(daily_return_2017$Date) <= 8, ])
+
+
+port = portfolio.spec(assets = c(colnames(daily_return_2017_9[,-1])))
+
+# add full investment contraint
+port = add.constraint(portfolio = port, type = "full_investment")
+
+port_msd = add.objective(portfolio = port, type = "risk", name = "StdDev")
+
+minvar_ef = create.EfficientFrontier(R = daily_return_2017_9[,-1], portfolio = port_msd,type = "mean-StdDev")
+
+chart.EfficientFrontier(minvar_ef, match.col = "StdDev", type = "l", tangent.line = FALSE,
+    chart.assets = TRUE)
+
+eff_front2 = portfolioFrontier(as.timeSeries(daily_return_2017_9[,-1]))
+tailoredFrontierPlot(eff_front2, sharpeRatio = FALSE, risk = "Sigma")
+```
+
+
+```{r}
+#df_zoo = zoo(df[, -1], order.by = as.Date(df$Date))
+# create specification
+#daily_return_2017
+df1 <- daily_return_2017[month(daily_return_2017$Date) == 1,-1]
+df2 <- daily_return_2017[1:20,-1]
+port = portfolio.spec(assets = c(colnames(daily_return_2017)))
+
+# add full investment contraint
+port = add.constraint(portfolio = port, type = "full_investment")
+
+port_msd = add.objective(portfolio = port, type = "risk", name = "StdDev")
+
+minvar_ef = create.EfficientFrontier(R = daily_return_2017, portfolio = port_msd,type = "mean-StdDev")
+
+chart.EfficientFrontier(minvar_ef, match.col = "StdDev", type = "l", tangent.line = FALSE,
+    chart.assets = TRUE)
+```
+
+
+```{r}
+GMV_VaR$Month <- factor(GMV_VaR$Month, levels = as.character(1:12))
+ggplot(GMV_VaR, aes(x = Month, y = VaR, group = 1)) +
+  geom_point() +
+  geom_line() +
+  labs(title = "VaR of GMV Portfolio in 2017")
+```
+
+
+
+```{r}
+GMV_updated_returns2016[(month(GMV_updated_returns2016$Date) != 1), ]
+
+
+```
+
+
+## c) 2018
+
+```{r}
+# GMV
+daily_return_2017 <- One_year_daily_return(MRMR_etfs, 2017)
+daily_return_2017_zoo = zoo(daily_return_2017[, -1], order.by = as.Date(daily_return_2017$Date)) 
+GMV_start_weights_2018 = GMV_weights(daily_return_2017_zoo)
+
+GMV_2018 <- GMV_monthly_weights_and_returns(MRMR_etfs, 2018, GMV_start_weights_2018)
+GMV_monthly_weights2018 <- GMV_2018[[1]]
+GMV_updated_returns2018 <- GMV_2018[[2]]
+
+# Tangency
+Tangency_start_weights_2018 = Tangency_weights(daily_return_2017_zoo)
+
+rf = 0.02
+Tangency_2018 <- Tangency_monthly_weights_and_returns(MRMR_etfs, 2018, Tangency_start_weights_2018)
+Tangency_monthly_weights2018 <- Tangency_2018[[1]]
+Tangency_updated_returns2018 <- Tangency_2018[[2]]
+```
+
+## d) 2019
+
+```{r}
+# GMV
+daily_return_2018 <- One_year_daily_return(MRMR_etfs, 2018)
+daily_return_2018_zoo = zoo(daily_return_2018[, -1], order.by = as.Date(daily_return_2018$Date)) 
+GMV_start_weights_2019 = GMV_weights(daily_return_2018_zoo)
+
+GMV_2019 <- GMV_monthly_weights_and_returns(MRMR_etfs, 2019, GMV_start_weights_2019)
+GMV_monthly_weights2019 <- GMV_2019[[1]]
+GMV_updated_returns2019 <- GMV_2019[[2]]
+
+# Tangency
+Tangency_start_weights_2019 = Tangency_weights(daily_return_2018_zoo)
+
+rf = 0.02
+Tangency_2019 <- Tangency_monthly_weights_and_returns(MRMR_etfs, 2019, Tangency_start_weights_2019)
+Tangency_monthly_weights2019 <- Tangency_2019[[1]]
+Tangency_updated_returns2019 <- Tangency_2019[[2]]
+```
+
+## e) 2020
+
+```{r}
+# GMV
+daily_return_2019 <- One_year_daily_return(MRMR_etfs, 2019)
+daily_return_2019_zoo = zoo(daily_return_2019[, -1], order.by = as.Date(daily_return_2019$Date)) 
+GMV_start_weights_2020 = GMV_weights(daily_return_2019_zoo)
+
+GMV_2020 <- GMV_monthly_weights_and_returns(MRMR_etfs, 2020, GMV_start_weights_2020)
+GMV_monthly_weights2020 <- GMV_2020[[1]]
+GMV_updated_returns2020 <- GMV_2020[[2]]
+
+# Tangency
+Tangency_start_weights_2020 = Tangency_weights(daily_return_2019_zoo)
+
+rf = 0.02
+Tangency_2020 <- Tangency_monthly_weights_and_returns(MRMR_etfs, 2020, Tangency_start_weights_2020)
+Tangency_monthly_weights2020 <- Tangency_2020[[1]]
+Tangency_updated_returns2020 <- Tangency_2020[[2]]
+```
+
+## f) 2021
+
+```{r}
+# GMV
+daily_return_2020 <- One_year_daily_return(MRMR_etfs, 2020)
+daily_return_2020_zoo = zoo(daily_return_2020[, -1], order.by = as.Date(daily_return_2020$Date)) 
+GMV_start_weights_2021 = GMV_weights(daily_return_2020_zoo)
+
+GMV_2021 <- GMV_monthly_weights_and_returns(MRMR_etfs, 2021, GMV_start_weights_2021)
+GMV_monthly_weights2021 <- GMV_2021[[1]]
+GMV_updated_returns2021 <- GMV_2021[[2]]
+
+# Tangency
+Tangency_start_weights_2021 = Tangency_weights(daily_return_2020_zoo)
+
+rf = 0.01
+Tangency_2021 <- Tangency_monthly_weights_and_returns(MRMR_etfs, 2021, Tangency_start_weights_2021)
+Tangency_monthly_weights2021 <- Tangency_2021[[1]]
+Tangency_updated_returns2021 <- Tangency_2021[[2]]
+```
+
+
+## g) 2022
+
+```{r}
+# GMV
+daily_return_2021 <- One_year_daily_return(MRMR_etfs, 2021)
+daily_return_2021_zoo = zoo(daily_return_2021[, -1], order.by = as.Date(daily_return_2021$Date)) 
+GMV_start_weights_2022 = GMV_weights(daily_return_2021_zoo)
+
+GMV_2022 <- GMV_monthly_weights_and_returns(MRMR_etfs, 2022, GMV_start_weights_2022)
+GMV_monthly_weights2022 <- GMV_2022[[1]]
+GMV_updated_returns2022 <- GMV_2022[[2]]
+
+# Tangency
+Tangency_start_weights_2022 = Tangency_weights(daily_return_2021_zoo)
+
+rf = 0.02
+Tangency_2022 <- Tangency_monthly_weights_and_returns(MRMR_etfs, 2022, Tangency_start_weights_2022)
+Tangency_monthly_weights2022 <- Tangency_2022[[1]]
+Tangency_updated_returns2022 <- Tangency_2022[[2]]
+```
+
+
+# --------------------------------------------------------------------
+# 4. Visualizations
+
+
+## a) Weighted returns 
+
+I should do:
+
+1. returns, not weighted returns
+2. weights, monthly step function 2a. static 2b. dynamic
+
+or step-wise function
+
+
+```{r}
+head(GMV_monthly_weights2016)
+```
+```{r}
+GMV_monthly_weights2016["ETF"] <- rownames(GMV_monthly_weights2016)
+colnames(GMV_monthly_weights2016) = c(seq(12),"ETF")
+weights_data_long <- pivot_longer(GMV_monthly_weights2016, cols = -c(ETF), names_to = "Month", values_to = "Weight")
+
+weights_data_long$Month <- factor(weights_data_long$Month, levels = as.character(1:12))
+
+# Plot the line plot
+ggplot(weights_data_long, aes(x = Month, y = Weight, color = ETF, group = ETF)) +
+  geom_step()
+```
+GMV 2017
+
+```{r}
+GMV_monthly_weights2017["ETF"] <- rownames(GMV_monthly_weights2017)
+colnames(GMV_monthly_weights2017) = c(seq(12),"ETF")
+weights_data_long <- pivot_longer(GMV_monthly_weights2017, cols = -c(ETF), names_to = "Month", values_to = "Weight")
+
+weights_data_long$Month <- factor(weights_data_long$Month, levels = as.character(1:12))
+
+# Plot the line plot
+p <- ggplot(weights_data_long, aes(x = Month, y = Weight, color = ETF, group = ETF)) +
+  geom_step() +
+  labs(title = "GMV Portfolio Weights Change in 2017")
+
+ggsave("GMVweight2017.png", plot = p, width = 6, height = 4, dpi = 300)
+```
+
+
+
+```{r}
+p <- ggplot(weights_data_long, aes(x = Month, y = ETF, fill = Weight)) +
+  geom_tile() +
+  scale_fill_gradient2()+
+  theme_minimal() +
+  labs(title = "GMV Portfolio Weights Change in 2017")
+
+ggsave("GMVweight2017hm.png", plot = p, width = 6, height = 4, dpi = 300)
+```
+
+Tangency 2017
+
+```{r}
+Tangency_monthly_weights2017["ETF"] <- rownames(Tangency_monthly_weights2017)
+colnames(Tangency_monthly_weights2017) = c(seq(12),"ETF")
+weights_data_long <- pivot_longer(Tangency_monthly_weights2017, cols = -c(ETF), names_to = "Month", values_to = "Weight")
+
+weights_data_long$Month <- factor(weights_data_long$Month, levels = as.character(1:12))
+
+# Plot the line plot
+p <- ggplot(weights_data_long, aes(x = Month, y = Weight, color = ETF, group = ETF)) +
+  geom_step() +
+  labs(title = "Tangency Portfolio Weights Change in 2017")
+
+ggsave("Tangencyweight2017.png", plot = p, width = 6, height = 4, dpi = 300)
+```
+
+
+
+```{r}
+p <- ggplot(weights_data_long, aes(x = Month, y = ETF, fill = Weight)) +
+  geom_tile() +
+  scale_fill_gradient2()+
+  theme_minimal() +
+  labs(title = "Tangency Portfolio Weights Change in 2017")
+
+ggsave("Tangencyweight2017hm.png", plot = p, width = 6, height = 4, dpi = 300)
+```
+
+
+
+## b) Efficient Frontier
+
+```{r}
+# create 1000 portfolio weights (omegas)
+  x_weights <- seq(from = 0, to = 1, length.out = 1000)
+# create a data.table that contains the weights for the two assets
+  two_assets <- data.frame(wx = x_weights,
+  wy = 1 - x_weights)
+  wx <- two_assets$wx
+  wy <- two_assets$wy
+
+for (month in 1:12){
+  r_t <- rowSums(Tangency_updated_returns2016[month(Tangency_updated_returns2016$Date) == month,-1])
+  r_gmv <- rowSums(GMV_updated_returns2016[month(GMV_updated_returns2016$Date) == month,-1])
+  df <- data.frame(cbind(r_gmv, r_t))
+  
+  colnames(df) <- c("x", "y")
+# calculate the necessary values:
+# I) expected returns for the two assets
+  er_x <- mean(df$x)
+  er_y <- mean(df$y)
+# II) risk (standard deviation) as a risk measure
+  sd_x <- sd(df$x)
+  sd_y <- sd(df$y)
+# III) covariance
+  cov_xy <- cov(df$x, df$y)
+# calculate the expected returns and standard deviations for the 1000 possible portfolios
+
+  two_assets[paste0("er_p",month)] <- wx * er_x + wy * er_y
+  two_assets[paste0("sd_p",month)] <- sqrt(wx^2 * sd_x^2 + wy^2 * sd_y^2 + 2 * wx * (1 - wx) * cov_xy)
+  
+}
+
+View(two_assets)
+```
+
+plot them all on the same image, with different colors representing each month within a year.
+
+
+
+
+3. calculate the risk measures after we construct the portfolio. Rolling window = 1 m
+
+```{r}
+ggplot() + geom_point(data = two_assets, aes(x = sd_p1, y = er_p1, color = "red"))+
+  geom_point(data = two_assets, aes(x = sd_p2, y = er_p2, color = "orangered")) +
+  geom_point(data = two_assets, aes(x = sd_p3, y = er_p3, color = "orangered")) +
+  geom_point(data = two_assets, aes(x = sd_p4, y = er_p4, color = "orange")) +
+  geom_point(data = two_assets, aes(x = sd_p5, y = er_p5, color = "gold")) +
+  geom_point(data = two_assets, aes(x = sd_p6, y = er_p6, color = "yellow")) +
+  geom_point(data = two_assets, aes(x = sd_p7, y = er_p7, color = "lemonchiffon")) +
+  geom_point(data = two_assets, aes(x = sd_p8, y = er_p8, color = "lightgreen")) +
+  geom_point(data = two_assets, aes(x = sd_p9, y = er_p9, color = "green")) +
+  geom_point(data = two_assets, aes(x = sd_p10, y = er_p10, color = "mediumaquamarine")) +
+  geom_point(data = two_assets, aes(x = sd_p11, y = er_p11, color = "deepskyblue")) +
+  geom_point(data = two_assets, aes(x = sd_p12, y = er_p12, color = "darkslateblue")) +
+  labs(x = "Target Risk", y ="Target Return")
+```
+
+```{r}
+ggplot() + geom_point(data = two_assets, aes(x = sd_p1, y = er_p1))+
+  geom_point(data = two_assets, aes(x = sd_p2, y = er_p2)) +
+  geom_point(data = two_assets, aes(x = sd_p3, y = er_p3)) +
+  geom_point(data = two_assets, aes(x = sd_p4, y = er_p4)) +
+  geom_point(data = two_assets, aes(x = sd_p5, y = er_p5)) +
+  geom_point(data = two_assets, aes(x = sd_p6, y = er_p6)) +
+  geom_point(data = two_assets, aes(x = sd_p7, y = er_p7)) +
+  geom_point(data = two_assets, aes(x = sd_p8, y = er_p8)) +
+  geom_point(data = two_assets, aes(x = sd_p9, y = er_p9)) +
+  geom_point(data = two_assets, aes(x = sd_p10, y = er_p10)) +
+  geom_point(data = two_assets, aes(x = sd_p11, y = er_p11)) +
+  geom_point(data = two_assets, aes(x = sd_p12, y = er_p12)) +
+  labs(x = "Target Risk", y ="Target Return")
+```
+## From 2016-2022
+
+```{r}
+# create 1000 portfolio weights (omegas)
+  x_weights <- seq(from = 0, to = 1, length.out = 100)
+# create a data.table that contains the weights for the two assets
+  two_assets <- data.frame(wx = x_weights,
+  wy = 1 - x_weights)
+  wx <- two_assets$wx
+  wy <- two_assets$wy
+
+for (year in 2016:2022){
+  r_t <- rowSums((get(paste0("Tangency_updated_returns",year)))[,-1]) # 252 returns # change to returns
+  r_gmv <- rowSums((get(paste0("GMV_updated_returns",year)))[,-1])
+  df <- data.frame(cbind(r_gmv, r_t))
+  
+  colnames(df) <- c("x", "y")
+# calculate the necessary values:
+# I) expected returns for the two assets
+  
+  er_x <- mean(df$x) 
+  er_y <- mean(df$y)
+  
+  
+# II) risk (standard deviation) as a risk measure
+  sd_x <- sd(df$x)
+  sd_y <- sd(df$y)
+# III) covariance
+  cov_xy <- cov(df$x, df$y)
+# calculate the expected returns and standard deviations for the 1000 possible portfolios
+
+  two_assets[paste0("er_p",year)] <- wx * er_x + wy * er_y
+  two_assets[paste0("sd_p",year)] <- sqrt(wx^2 * sd_x^2 + wy^2 * sd_y^2 + 2 * wx * wy * cov_xy)
+  
+}
+
+#colSums(get(paste0("Tangency_updated_returns",2016))[,-1])
+```
+
+
+```{r}
+ggplot() + geom_point(data = two_assets, aes(x = sd_p2016, y = er_p2016))+
+
+  labs(x = "Target Risk", y ="Target Return")
+```
+
+```{r}
+ggplot() + geom_point(data = two_assets, aes(x = sd_p2017, y = er_p2017))+
+
+  labs(x = "Target Risk", y ="Target Return")
+```
+
+```{r}
+ggplot() + geom_point(data = two_assets, aes(x = sd_p2018, y = er_p2018))+
+
+  labs(x = "Target Risk", y ="Target Return")
+```
+
+```{r}
+ggplot() + geom_point(data = two_assets, aes(x = sd_p2019, y = er_p2019))+
+
+  labs(x = "Target Risk", y ="Target Return")
+```
+
+```{r}
+ggplot() + geom_point(data = two_assets, aes(x = sd_p2020, y = er_p2020))+
+
+  labs(x = "Target Risk", y ="Target Return")
+```
+
+```{r}
+ggplot() + geom_point(data = two_assets, aes(x = sd_p2021, y = er_p2021))+
+
+  labs(x = "Target Risk", y ="Target Return")
+```
+
+
+```{r}
+ggplot() + geom_point(data = two_assets, aes(x = sd_p2022, y = er_p2022))+
+
+  labs(x = "Target Risk", y ="Target Return")
+```
+
+
+```{r}
+ggplot() + geom_point(data = two_assets, aes(x = sd_p2016, y = er_p2016))+
+  geom_point(data = two_assets, aes(x = sd_p2017, y = er_p2017))+
+  geom_point(data = two_assets, aes(x = sd_p2018, y = er_p2018))+
+  geom_point(data = two_assets, aes(x = sd_p2019, y = er_p2019))+
+  geom_point(data = two_assets, aes(x = sd_p2020, y = er_p2020))+
+  geom_point(data = two_assets, aes(x = sd_p2021, y = er_p2021))+
+  geom_point(data = two_assets, aes(x = sd_p2022, y = er_p2022))+
+  labs(x = "Target Risk", y ="Target Return")
+```
+```{r}
+r_t <- rowSums((get(paste0("Tangency_updated_returns",2016)))[,-1]) # 252 returns
+r_gmv <- rowSums((get(paste0("GMV_updated_returns",2016)))[,-1])
+
+df <- data.frame(cbind(r_gmv, r_t))
+rownames(df) <- Tangency_updated_returns2016$Date
+```
+
+## use package for frontier
+
+```{r}
+#df_zoo = zoo(df[, -1], order.by = as.Date(df$Date))
+# create specification
+#daily_return_2017
+df1 <- daily_return_2017[month(daily_return_2017$Date) == 1,-1]
+df2 <- daily_return_2017[1:20,-1]
+port = portfolio.spec(assets = c(colnames(df2)))
+
+# add full investment contraint
+port = add.constraint(portfolio = port, type = "full_investment")
+
+port_msd = add.objective(portfolio = port, type = "risk", name = "StdDev")
+```
+
+
+
+```{r}
+minvar_ef = create.EfficientFrontier(R = df2, portfolio = port_msd,type = "mean-StdDev")
+
+chart.EfficientFrontier(minvar_ef, match.col = "StdDev", type = "l", tangent.line = FALSE,
+    chart.assets = TRUE)
+```
+
+```{r}
+eff_front2 = portfolioFrontier(as.timeSeries(df))
+tailoredFrontierPlot(eff_front2, sharpeRatio = FALSE, risk = "Sigma")
+```
+

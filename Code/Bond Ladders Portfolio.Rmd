@@ -1,0 +1,559 @@
+---
+title: "Bond Ladders Portfolio"
+output: html_document
+date: "2024-02-02"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(robust)
+library(MASS)
+library(ggplot2)
+library(ggExtra)
+library(gplots)
+library(RConics)
+library(tidyr)
+library(tidyverse)
+library(readr)
+library(PortfolioAnalytics)
+library(ROI)
+library(ROI.plugin.quadprog)
+library(ROI.plugin.glpk)
+library(TTR)
+library(quantmod)
+library(PerformanceAnalytics)
+library(tidyquant)
+library(xts) 
+library(highcharter)
+library(purrr)
+library(dplyr)
+library(fredr)
+library(FSA)
+library(httr)
+library(pander)
+library(ggthemes)
+library(ggfortify)
+library(imputeTS)
+library(naniar)
+library(lubridate)
+library(rlang)
+library(reshape2)
+#source("BL Functions.R")
+```
+
+#1. Process Data: US Treasury Bond Yield and Effective Federal Fund Rate Data
+```{r}
+name = Sys.info()[["user"]]
+setwd(paste0("/Users/",name,"/Documents/GitHub/296Project/Code/Bond Ladders/"))
+#source("BL Functions.R")
+
+Bond_data_NS_raw <- read.csv("Bond_data_US_NS.csv")
+EFFR_data_raw <- read.csv("EFFR_data.csv")
+Yield_data_NS_raw <- read.csv("Yield_tau_data_NS.csv")
+```
+
+```{r}
+# Daily US Treasury Bond Yield To Maturity (YTM %) Data
+#length(unique(colnames(Bond_data_raw))) # 14
+
+# Move the last column `date` to the first position
+Bond_data_NS <- Bond_data_NS_raw[c(ncol(Bond_data_NS_raw), 
+                                   1:(ncol(Bond_data_NS_raw)-1))]
+#length(Bond_data_NS) # 14
+
+# Clean name
+Bond_data_NS <- rename(Bond_data_NS, `Date` = `date`)
+#colnames(Bond_data_NS)[1] == "Date"
+#colnames(Bond_data_NS)[2] == "US01MY"
+
+Bond_data_NS$Date <- as.Date(Bond_data_NS$Date, format = "%Y-%m-%d")
+
+#head(Bond_data_NS)
+#tail(Bond_data_NS)
+
+# Time series US Bond YTM NS data
+bond_ts <- ts(Bond_data_NS[,-1], start = c(2013, as.numeric(format(Bond_data_NS$`Date`[1], "%j"))), frequency = 256)
+
+# Plot of US Bond YTM data
+autoplot(bond_ts, xlab = "Days/Year", ylab = "Daily Bond YTM (%)", 
+         main = "US Treasury Bond Daily Yield To Maturity (Nelson-Siegel)")
+```
+
+```{r}
+# Check missingness
+#Bond_data_NS$Date
+
+#Bond_data_NS[1,1] # "2013-12-31"
+#tail(Bond_data_NS)[1,1] # "2023-12-25"
+
+complete_date_seq <- seq(as.Date("2013-12-31"), as.Date("2023-12-25"), by = "day")
+complete_date_df <- data.frame(Date = complete_date_seq)
+
+Bond_data_NS$Date <- as.Date(Bond_data_NS$Date, format = "%Y-%m-%d")
+
+Bond_data_NS <- left_join(complete_date_df, Bond_data_NS, by = c("Date" = "Date"))
+vis_miss(Bond_data_NS)
+
+# linear interpolation
+Bond_data_NS <- na_interpolation(Bond_data_NS, option = "linear", maxgap = 5)
+vis_miss(Bond_data_NS)
+
+# Filter date to the target investment horizon/range
+Bond_data_NS_filtered <- filter(Bond_data_NS, `Date` >= as.Date("2015-01-01") & `Date` <= as.Date("2022-12-31"))
+
+head(Bond_data_NS_filtered)
+tail(Bond_data_NS_filtered)
+
+# Time series US Bond YTM data
+bond_ts1 = ts(Bond_data_NS_filtered[,-1], start = c(2013, as.numeric(format(Bond_data_NS_filtered$Date[1], "%j"))), frequency = 256)
+
+# Plot of US Bond YTM NS from 2015-2022
+autoplot(bond_ts1, xlab = "Days/Year", ylab = "Daily YTM (%)", 
+         main = "US Treasury Bond Daily Yield To Maturity (Nelson-Siegel) from 2015-2022 (after interpolation)")
+```
+
+```{r}
+# Daily EFFR Data
+#length(unique(colnames(EFFR_data_raw))) # 19
+
+# Sort the date column and select the necessary column variables
+#print(colnames(EFFR_data_raw)) # check column names
+EFFR_data_filtered <- EFFR_data_raw %>%
+  mutate(`Effective.Date` = mdy(`Effective.Date`)) %>%
+  arrange(`Effective.Date`) %>%
+  select(`Effective.Date`, `Rate....`) 
+
+#length(unique(colnames(EFFR_data_filtered))) # 5929
+#length(unique(colnames(EFFR_data_filtered))) # 5
+
+# Clean names
+EFFR_data_filtered <- rename(EFFR_data_filtered, 
+                        `Effective Date` = `Effective.Date`,
+                        `Rate (%)` = `Rate....`)
+
+#head(EFFR_data_filtered)
+#tail(EFFR_data_filtered)
+
+# Time series EFFR data
+effr_ts = ts(EFFR_data_filtered[,-1], start = c(2000, as.numeric(format(EFFR_data_filtered$`Effective Date`[1], "%j"))), frequency = 256)
+
+# Plot of EFFR data
+autoplot(effr_ts, xlab = "Days/Year", ylab = "Daily EFFR (%)", main = "Daily Effective Federal Fund Rate")
+```
+
+```{r}
+# Check missingness
+#EFFR_data_filteredNS$Date
+
+#EFFR_data_filtered[1,1] # "2000-07-03"
+#tail(EFFR_data_filtered)[1,1] # "2024-01-26"
+
+complete_date_seq1 <- seq(as.Date("2000-07-03"), as.Date("2024-01-26"), by = "day")
+complete_date_df1 <- data.frame(Date = complete_date_seq1)
+
+EFFR_data_filtered <- left_join(complete_date_df1, EFFR_data_filtered, by = c("Date" = "Effective Date"))
+vis_miss(EFFR_data_filtered)
+
+# linear interpolation
+EFFR_data_filtered <- na_interpolation(EFFR_data_filtered, option = "linear", maxgap = 3)
+vis_miss(EFFR_data_filtered)
+
+# Filter date to the target investment horizon/range
+EFFR_data_filtered <- filter(EFFR_data_filtered, `Date` >= as.Date("2015-01-01") & `Date` <= as.Date("2022-12-31"))
+
+head(EFFR_data_filtered)
+tail(EFFR_data_filtered)
+
+# Time series EFFR data
+effr_ts1 = ts(EFFR_data_filtered[,-1], start = c(2000, as.numeric(format(EFFR_data_filtered$Date[1], "%j"))), frequency = 256)
+
+# Plot of EFFR from 2015-2022
+autoplot(effr_ts1, xlab = "Days/Year", ylab = "Daily EFFR (%)", main = "Daily Effective Federal Fund Rate from 2015-2022 (after interpolation)")
+```
+
+```{r}
+# Daily Yield Depending on tau (NS) Data
+#length(unique(colnames(Yield_data_NS_raw))) # 10981
+
+# Move the last column `date` to the first position
+Yield_data_NS <- Yield_data_NS_raw[c(ncol(Yield_data_NS_raw), 
+                                   1:(ncol(Yield_data_NS_raw)-1))]
+Yield_data_NS$Date <- as.Date(Yield_data_NS$Date, format = "%Y-%m-%d")
+
+# Clean names
+column_names <- paste(seq(366*30))
+colnames(Yield_data_NS)[-1] <- column_names
+
+head(Yield_data_NS)
+#length(Yield_data_NS) # 10981
+```
+
+```{r}
+# Check missingness
+#Yield_data_NS$Date
+
+#Yield_data_NS[1,1] # "2000-07-03"
+#Yield_data_NS[1,-1] # "2024-01-26"
+
+complete_date_seq2 <- seq(as.Date("2000-07-03"), as.Date("2024-01-26"), by = "day")
+complete_date_df2 <- data.frame(Date = complete_date_seq2)
+
+Yield_data_NS <- left_join(complete_date_df2, Yield_data_NS, by = c("Date" = "Date"))
+#vis_miss(Yield_data_NS, warn_large_data = FALSE)
+
+# linear interpolation
+Yield_data_NS_filtered <- na_interpolation(Yield_data_NS, option = "linear", maxgap = 5)
+#vis_miss(Yield_data_NS_filtered, warn_large_data = FALSE)
+
+# Filter date to the target investment horizon/range
+Yield_data_NS_filtered <- filter(Yield_data_NS_filtered, `Date` >= as.Date("2015-01-01") & `Date` <= as.Date("2022-12-31"))
+
+head(Yield_data_NS_filtered)
+#tail(Yield_data_NS_filtered)
+```
+
+
+
+#2. Homogeneous Bond Ladder Portfolio
+
+3 Degree of freedom: term, investment_horizon, number of rungs (N)
+
+##2.1 calculate portfolio value based on different parameters. We have defined function to do such calculation in "BL Functions.R"
+##2.2 calculate log return
+
+```{r}
+# cumulative log return annually and monthly
+# Example
+# This case consider all possible number of rungs ranging from 2 to max
+year <- 2022
+
+maturity_mapping <- c("US01MY" = 1/12, "US02MY" = 2/12, "US03MY" = 3/12, "US04MY" = 4/12, 
+                      "US06MY" = 6/12, "US01Y" = 1, "US02Y" = 2, "US03Y" = 3, "US05Y" = 5, 
+                      "US07Y" = 7, "US10Y" = 10, "US20Y" = 20, "US30Y" = 30)
+investment_schedule_mapping <- c("Monthly" = 1, "Quarterly" = 3, "Semi-Annually" = 6, "Annually" = 12)
+max_num_rungs <- max(12 / investment_schedule_mapping * 8) # Maximum number of rungs across all schedules
+
+bl_cum_log_returns_df_2022 <- data.frame(Number_of_Rungs = integer(), 
+                                        Maturity = character(), 
+                                        Investment_Schedule = character(), 
+                                        Cumulative_Log_Return_for_Year = numeric(),
+                                        Cumulative_Log_Return_for_Month_1 = numeric(),
+                                        Cumulative_Log_Return_for_Month_2 = numeric(),
+                                        Cumulative_Log_Return_for_Month_3 = numeric(),
+                                        Cumulative_Log_Return_for_Month_4 = numeric(),
+                                        Cumulative_Log_Return_for_Month_5 = numeric(),
+                                        Cumulative_Log_Return_for_Month_6 = numeric(),
+                                        Cumulative_Log_Return_for_Month_7 = numeric(),
+                                        Cumulative_Log_Return_for_Month_8 = numeric(),
+                                        Cumulative_Log_Return_for_Month_9 = numeric(),
+                                        Cumulative_Log_Return_for_Month_10 = numeric(),
+                                        Cumulative_Log_Return_for_Month_11 = numeric(),
+                                        Cumulative_Log_Return_for_Month_12 = numeric())
+
+for (num_rungs in 2:max_num_rungs) {
+  cat("\tNumber of Rungs:", num_rungs, "/", max_num_rungs, "\n")
+  
+  for (schedule_name in names(investment_schedule_mapping)) {
+    for (maturity_name in names(maturity_mapping)) {
+      
+      maturity_value <- maturity_mapping[maturity_name]
+      schedule_value <- investment_schedule_mapping[schedule_name]
+      
+      monthly_cum_log_returns <- calculate_bl_log_returns_cum_monthly_year(year, maturity_value, schedule_value, num_rungs)
+      annual_cum_log_return <- calculate_bl_log_return_cum(year, maturity_value, schedule_value, num_rungs)
+
+      new_row <- data.frame(Number_of_Rungs = num_rungs, 
+                            Maturity = maturity_name, 
+                            Investment_Schedule = schedule_name, 
+                            Cumulative_Log_Return_for_Year = annual_cum_log_return,
+                            Cumulative_Log_Return_for_Month_1 = monthly_cum_log_returns[1],
+                            Cumulative_Log_Return_for_Month_2 = monthly_cum_log_returns[2],
+                            Cumulative_Log_Return_for_Month_3 = monthly_cum_log_returns[3],
+                            Cumulative_Log_Return_for_Month_4 = monthly_cum_log_returns[4],
+                            Cumulative_Log_Return_for_Month_5 = monthly_cum_log_returns[5],
+                            Cumulative_Log_Return_for_Month_6 = monthly_cum_log_returns[6],
+                            Cumulative_Log_Return_for_Month_7 = monthly_cum_log_returns[7],
+                            Cumulative_Log_Return_for_Month_8 = monthly_cum_log_returns[8],
+                            Cumulative_Log_Return_for_Month_9 = monthly_cum_log_returns[9],
+                            Cumulative_Log_Return_for_Month_10 = monthly_cum_log_returns[10],
+                            Cumulative_Log_Return_for_Month_11 = monthly_cum_log_returns[11],
+                            Cumulative_Log_Return_for_Month_12 = monthly_cum_log_returns[12])
+      
+      bl_cum_log_returns_df_2022 <- rbind(bl_cum_log_returns_df_2022, new_row)
+      
+      cat("\t\tMaturity", maturity_name, "Schedule", schedule_name, "Processed\n")
+    }
+  }
+  
+  cat("\tData for Rungs", num_rungs, "completed.\n")
+}
+
+print(bl_cum_log_returns_df_2022)
+
+#rownames(bl_cum_log_returns_df_2022) <- NULL
+#write.csv(bl_cum_log_returns_df_2022, file = "bl_cum_log_returns_df_2022.csv", row.names = FALSE)
+```
+
+
+```{r}
+# cumulative log return annually and monthly
+# Example
+# In this case, we set number of rungs: investment_schedule*8 years (8, 16, 32, 96)
+
+year <- 2015
+
+maturity_mapping <- c("US01MY" = 1/12, "US02MY" = 2/12, "US03MY" = 3/12, "US04MY" = 4/12, 
+                      "US06MY" = 6/12, "US01Y" = 1, "US02Y" = 2, "US03Y" = 3, "US05Y" = 5, 
+                      "US07Y" = 7, "US10Y" = 10, "US20Y" = 20, "US30Y" = 30)
+investment_schedule_mapping <- c("Monthly" = 1, "Quarterly" = 3, "Semi-Annually" = 6, "Annually" = 12)
+
+bl_cum_log_returns_df_2015 <- data.frame(Number_of_Rungs = integer(), 
+                                        Maturity = character(), 
+                                        Investment_Schedule = character(), 
+                                        Cumulative_Log_Return_for_Year = numeric(),
+                                        Cumulative_Log_Return_for_Month_1 = numeric(),
+                                        Cumulative_Log_Return_for_Month_2 = numeric(),
+                                        Cumulative_Log_Return_for_Month_3 = numeric(),
+                                        Cumulative_Log_Return_for_Month_4 = numeric(),
+                                        Cumulative_Log_Return_for_Month_5 = numeric(),
+                                        Cumulative_Log_Return_for_Month_6 = numeric(),
+                                        Cumulative_Log_Return_for_Month_7 = numeric(),
+                                        Cumulative_Log_Return_for_Month_8 = numeric(),
+                                        Cumulative_Log_Return_for_Month_9 = numeric(),
+                                        Cumulative_Log_Return_for_Month_10 = numeric(),
+                                        Cumulative_Log_Return_for_Month_11 = numeric(),
+                                        Cumulative_Log_Return_for_Month_12 = numeric())
+
+for (schedule_name in names(investment_schedule_mapping)) {
+  for (maturity_name in names(maturity_mapping)) {
+      
+    maturity_value <- maturity_mapping[maturity_name]
+    schedule_value <- investment_schedule_mapping[schedule_name]
+    
+    num_rungs <- 12 / schedule_value * 8  
+    monthly_cum_log_returns <- calculate_bl_log_returns_cum_monthly_year(year, maturity_value, schedule_value, num_rungs)
+    annual_cum_log_return <- calculate_bl_log_return_cum(year, maturity_value, schedule_value, num_rungs)
+
+    new_row <- data.frame(Number_of_Rungs = num_rungs, 
+                          Maturity = maturity_name, 
+                          Investment_Schedule = schedule_name, 
+                          Cumulative_Log_Return_for_Year = annual_cum_log_return,
+                          Cumulative_Log_Return_for_Month_1 = monthly_cum_log_returns[1],
+                          Cumulative_Log_Return_for_Month_2 = monthly_cum_log_returns[2],
+                          Cumulative_Log_Return_for_Month_3 = monthly_cum_log_returns[3],
+                          Cumulative_Log_Return_for_Month_4 = monthly_cum_log_returns[4],
+                          Cumulative_Log_Return_for_Month_5 = monthly_cum_log_returns[5],
+                          Cumulative_Log_Return_for_Month_6 = monthly_cum_log_returns[6],
+                          Cumulative_Log_Return_for_Month_7 = monthly_cum_log_returns[7],
+                          Cumulative_Log_Return_for_Month_8 = monthly_cum_log_returns[8],
+                          Cumulative_Log_Return_for_Month_9 = monthly_cum_log_returns[9],
+                          Cumulative_Log_Return_for_Month_10 = monthly_cum_log_returns[10],
+                          Cumulative_Log_Return_for_Month_11 = monthly_cum_log_returns[11],
+                          Cumulative_Log_Return_for_Month_12 = monthly_cum_log_returns[12])
+      
+    bl_cum_log_returns_df_2015 <- rbind(bl_cum_log_returns_df_2015, new_row)
+      
+    cat("Number of Rungs", num_rungs, "Maturity", maturity_name, "Schedule", schedule_name, "Processed\n")
+  }
+}
+
+
+print(bl_cum_log_returns_df_2015)
+
+#rownames(bl_cum_log_returns_df_2015) <- NULL
+#write.csv(bl_cum_log_returns_df_2015, file = "bl_cum_log_returns_df_2015.csv", row.names = FALSE)
+```
+
+## 2.3 Homo BL portfolio (configurations) analysis and filter
+### Performance Measure: (Mean) Excess Return
+Use excess return, which is the portfolio's annual return minus a benchmark return (for simplicity, consider the risk-free rate/inflation rate if you don't have a specific benchmark in mind).
+
+### Risk Measure: 
+Value at Risk (VaR): Estimates the maximum loss expected over a specific period at a certain confidence level. Lower VaR indicates lower risk.
+Standard Deviation
+
+## HRHR
+## MRMR
+## LRLR
+
+```{r}
+configurations_scores_2015 <- get_config_scores_annually(2015)
+print(configurations_scores_2015)
+```
+
+```{r}
+generate_config_heatmap(2020)
+generate_config_heatmap(2021)
+
+```
+
+```{r}
+maturity_to_year <- function(maturity) {
+  maturity_map <- c(
+    "US01MY" = 1/12, "US02MY" = 2/12, "US03MY" = 3/12, "US04MY" = 4/12,
+    "US06MY" = 6/12, "US01Y" = 1, "US02Y" = 2, "US03Y" = 3, "US05Y" = 5,
+    "US07Y" = 7, "US10Y" = 10, "US20Y" = 20, "US30Y" = 30
+  )
+  
+  if (maturity %in% names(maturity_map)) {
+    return(maturity_map[[maturity]])
+  } else {
+    warning("Unknown maturity: ", maturity)
+    return(NA)
+  }
+}
+
+
+schedule_to_months <- function(schedule) {
+  if (schedule == "Annually") {
+    return(12)
+  } else if (schedule == "Semi-Annually") {
+    return(6)
+  } else if (schedule == "Quarterly") {
+    return(3)
+  } else if (schedule == "Monthly") {
+    return(1)
+  } else {
+    stop("Unknown investment schedule: ", schedule)
+  }
+}
+
+top_configurations_years <- list()
+
+for (year in 2015:2022) {
+  top_config <- get_top_configuration(year)
+  top_configurations_years[[as.character(year)]] <- top_config
+}
+
+all_top_configurations <- bind_rows(top_configurations_years, .id = "Year")
+
+config_data <- all_top_configurations
+
+# Step 1: Separate configurations into lists based on risk profiles
+hrhr_configs <- config_data %>% filter(Risk_Profile == "HRHR") %>% select(Number_of_Rungs, Maturity, Investment_Schedule)
+mrmr_configs <- config_data %>% filter(Risk_Profile == "MRMR") %>% select(Number_of_Rungs, Maturity, Investment_Schedule)
+lrlr_configs <- config_data %>% filter(Risk_Profile == "LRLR") %>% select(Number_of_Rungs, Maturity, Investment_Schedule)
+
+hrhr_configs <- hrhr_configs %>%
+  mutate(Investment_Schedule = sapply(Investment_Schedule, schedule_to_months),
+         Maturity = sapply(Maturity, maturity_to_year))
+
+mrmr_configs <- mrmr_configs %>%
+  mutate(Investment_Schedule = sapply(Investment_Schedule, schedule_to_months),
+         Maturity = sapply(Maturity, maturity_to_year))
+
+lrlr_configs <- lrlr_configs %>%
+  mutate(Investment_Schedule = sapply(Investment_Schedule, schedule_to_months),
+         Maturity = sapply(Maturity, maturity_to_year))
+
+
+# Adjusted function to calculate annual returns for each year for each config
+calculate_annual_returns <- function(maturity, investment_schedule, num_rungs) {
+  sapply(2015:2022, function(year) {
+    cumulative_log_return <- calculate_bl_log_return_cum(year, maturity, investment_schedule, num_rungs)
+    return(exp(cumulative_log_return) - 1)  # convert log return to simple return
+  })
+}
+
+# Function to apply to each configuration and add average return and variance
+add_annual_return_and_variance <- function(configs) {
+  configs %>%
+    mutate(
+      Annual_Returns = pmap(list(Maturity, Investment_Schedule, Number_of_Rungs), calculate_annual_returns),
+      Average_Annual_Return = map_dbl(Annual_Returns, ~ mean(.x, na.rm = TRUE)),
+      Variance_Annual_Return = map_dbl(Annual_Returns, ~ var(.x, na.rm = TRUE))
+    ) %>%
+    select(-Annual_Returns)  # Optionally remove the list column if not needed
+}
+
+# Apply the function to each of the risk profile configurations
+hrhr_configs <- add_annual_return_and_variance(hrhr_configs)
+mrmr_configs <- add_annual_return_and_variance(mrmr_configs)
+lrlr_configs <- add_annual_return_and_variance(lrlr_configs)
+```
+
+```{r}
+# Calculate Final Return and Capital for each selected risk profile
+# Function to account for multiple years
+calculate_bl_log_return_cum_multi_year <- function(start_year, end_year, maturity, investment_schedule, num_rungs) {
+  start_date <- as.Date(paste0(start_year, "-01-01"))
+  end_date <- as.Date(paste0(end_year, "-12-31"))
+  date_seq <- seq.Date(start_date, end_date, by = "day")
+  bl_log_return_cum <- 0
+  
+  for (date in date_seq) {
+    bl_log_return_daily <- calculate_bl_log_return_daily(date, maturity, investment_schedule, num_rungs)
+    bl_log_return_cum <- bl_log_return_cum + bl_log_return_daily
+  }
+  
+  return(exp(bl_log_return_cum) - 1) # Calculate simple return directly
+}
+
+# HRHR
+final_return_HRHR <- calculate_bl_log_return_cum_multi_year(2015, 2022, 2, 12, 8)
+final_return_HRHR
+final_capital_HRHR <- calculate_bl_portfolio_value("2022-12-31", 2, 12, 8)
+final_capital_HRHR
+
+
+# MRMR
+final_return_MRMR <- calculate_bl_log_return_cum_multi_year(2015, 2022, 3, 12, 8)
+final_return_MRMR
+final_capital_MRMR <- calculate_bl_portfolio_value("2022-12-31", 3, 12, 8)
+final_capital_MRMR
+
+# LRLR
+final_return_LRLR <- calculate_bl_log_return_cum_multi_year(2015, 2022, 6/12, 3, 32)
+final_return_LRLR
+final_capital_LRLR <- calculate_bl_portfolio_value("2022-12-31", 6/12, 3, 32)
+final_capital_LRLR
+```
+
+#3. Plot the change(progression) for each selected TOP homo BL portfolio (configuration) in each risk profile
+```{r}
+start_date <- as.Date("2015-01-01")
+end_date <- as.Date("2022-12-31")
+date_seq <- seq.Date(start_date, end_date, by = "day")
+
+scenarios <- list(
+  HRHR = list(maturity = 2, investment_schedule = 12, num_rungs = 8),
+  MRMR = list(maturity = 3, investment_schedule = 12, num_rungs = 8),
+  LRLR = list(maturity = 6/12, investment_schedule = 3, num_rungs = 32)
+)
+
+portfolio_data <- data.frame(Date = rep(date_seq, times = length(scenarios)), 
+                             PortfolioValue = numeric(length(date_seq) * length(scenarios)), 
+                             Scenario = rep(names(scenarios), each = length(date_seq)))
+
+# Iterate over each scenario(risk profile) and calculate portfolio values
+for (scenario in names(scenarios)) {
+  s <- scenarios[[scenario]]
+  for (i in 1:length(date_seq)) {
+    t <- date_seq[i]
+    # Assuming calculate_bl_portfolio_value function exists and calculates based on the scenario
+    portfolio_value <- calculate_bl_portfolio_value(t, s$maturity, s$investment_schedule, s$num_rungs)
+    portfolio_data$PortfolioValue[portfolio_data$Date == t & portfolio_data$Scenario == scenario] <- portfolio_value
+  }
+}
+
+# Check for outliers in the complete dataset
+summary(portfolio_data$PortfolioValue)
+boxplot(portfolio_data$PortfolioValue ~ portfolio_data$Scenario, main = "Boxplot for Outliers Check by Different Risk Profiles")
+
+# Plotting with ggplot2
+ggplot(portfolio_data, aes(x = Date, y = PortfolioValue, color = Scenario)) +
+  geom_line() + 
+  theme_minimal() +
+  labs(title = "Daily Bond Ladder Portfolio Value from 2015 to 2022 by Different Risk Profiles",
+       x = "Date", y = "Portfolio Value") +
+  scale_color_manual(values = c("HRHR" = "blue", "MRMR" = "red", "LRLR" = "green")) +
+  guides(color = guide_legend(title = "Risk Profile"))
+
+
+#ULST <- xts(t(ULST_daily_capital), order.by = as.Date(colnames(ULST_daily_capital)))
+```
+
+

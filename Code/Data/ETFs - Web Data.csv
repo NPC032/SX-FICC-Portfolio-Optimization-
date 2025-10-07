@@ -1,0 +1,101 @@
+"ETF.Ticker","Full.name","Inception","Segment.Benchmark","Expense Ratio","Dividend Yield","Max..Drawdown","Change.of.Annual.AUM","Return","Sharpe.Ratio","Sortino.ratio","Omega.ratio","WebVaR","Expected.Shortfall","ESG","HHI","Number of Holdings"
+"AGG","iShares Core U.S. Aggregate Bond ETF","22-Sep-03","ICE BofAML US Broad Market Index",5e-04,3.19,"-18.40%",NA,NA,0,0.5,1.1,NA,NA,6.08,0.001291,9713
+"ANGL","VanEck Vectors Fallen Angel High Yield Bond ETF","10-Apr-12","ICE BofAML US Broad Market Index",0.0035,5.43,"-35.10%",NA,NA,0.9,2.1,1.2,NA,NA,5.41,NA,156
+"BBAG","","12-Dec-18","ICE BofA 15+ Year US Treasury Index",3e-04,3.61,"",NA,NA,NA,NA,NA,NA,NA,6.04,NA,3018
+"BIL","SPDR Barclays 1-3 Month T-Bill ETF","25-May-07","ICE BofA 9-12 Month US Treasury Index",0.0014,4.35,"-0.80%",NA,NA,16.6,97.5,29.3,NA,NA,5.72,0.033617,9
+"BILS","","23-Sep-20","ICE BofA 5-7 Year AAA US Corporate Index",4e-04,4.75,"",NA,NA,NA,NA,NA,NA,NA,5.72,0.02977,17
+"BIV","Vanguard Intermediate-Term Bond ETF","3-Apr-07","ICE BofA US Municipal Securities Index",4e-04,3.13,"-19.00%",NA,NA,0,0.5,1.1,NA,NA,6.11,0.00076,2093
+"BKLN","Invesco Senior Loan ETF","3-Mar-11","ICE BofA 1-5 Year AAA US Corporate Index",0.0065,8.72,"-24.20%",NA,NA,2,3.2,1.5,NA,NA,NA,0.0105,87
+"BLV","Vanguard Long-Term Bond ETF","3-Apr-07","ICE BofA 1-5 Year US Broad Market Index",4e-04,4.51,"-38.30%",NA,NA,-0.1,0.3,1,NA,NA,6.05,0.000352,2935
+"BND","Vanguard Total Bond Market ETF","3-Apr-07","ICE BofA US Municipal Securities Index",3e-04,3.12,"-18.80%",NA,NA,0.1,0.6,1.1,NA,NA,6.09,0.000139,9532
+"BSCN","Invesco BulletShares 2023 Corporate Bond ETF","17-Sep-14","ICE BofAML US Corporate Index",0.001,3.29,"-15.80%",NA,NA,7,15.2,3.2,NA,NA,6.64,0.021805,210
+"BSCO","Invesco BulletShares 2024 Corporate Bond ETF","17-Sep-14","ICE BofA 3-7 Year US Treasury Index",0.001,2.83,"-17.40%",NA,NA,2.9,5.2,1.7,NA,NA,6.74,0.003895,324
+"BSCP","Invesco BulletShares 2025 Corporate Bond ETF","7-Oct-15","ICE BofAML 1-3 Year US Treasury Index",0.001,3.27,"-15.50%",NA,NA,1.4,2.7,1.3,NA,NA,6.82,0.003271,415
+"BSCQ","Invesco BulletShares 2026 Corporate Bond ETF","14-Sep-16","N/A",0.001,3.76,"-16.50%",NA,NA,0.9,1.9,1.2,NA,NA,6.61,0.003754,372
+"BSV","Vanguard Short-Term Bond ETF","3-Apr-07","ICE 0-1 Year US Corporate & Government Index",4e-04,2.32,"-8.50%",NA,NA,0.7,1.6,1.2,NA,NA,6.1,0.000413,2523
+"CMF","iShares California Muni Bond ETF","4-Oct-07","ICE BofAML US Treasury",0.0025,2.36,"-16.50%",NA,NA,0.6,1.3,1.1,NA,NA,NA,0.002329,1071
+"CWB","SPDR Bloomberg Barclays Convertible Securities ETF","14-Apr-09","ICE BofAML 1-3 Year US Treasury Index",0.004,2.43,"-32.10%",NA,NA,0.3,1,1.1,NA,NA,5.61,0.005466,287
+"EAGG","iShares ESG Aware US Aggregate Bond ETF","17-Oct-18","ICE BofA 9-12 Month US Treasury Index",0.001,3.24,"-18.80%",NA,NA,0,0.5,1,NA,NA,6.64,0.014008,4849
+"EDV","Vanguard Extended Duration Treasury ETF","5-Dec-07","N/A",6e-04,4.5,"-59.50%",NA,NA,-0.4,-0.2,1,NA,NA,5.72,0.006955,39
+"FLOT","iShares Floating Rate Bond ETF","13-Jun-11","ICE BofA 1-5 Year AAA US Corporate Index",0.002,5.43,"-13.50%",NA,NA,2.5,3.1,2,NA,NA,7.46,0.004409,341
+"FLRN","SPDR Bloomberg Barclays Investment Grade Floating Rate ETF","29-Nov-11","ICE BofA 3-7 Year US Treasury Index",0.0015,5.32,"-14.60%",NA,NA,2.4,3,1.8,NA,NA,7.55,0.004205,337
+"FMB","First Trust Managed Municipal ETF","12-May-14","ICE BofAML US Inflation-Linked Treasury Index",0.005,3.1,"-14.20%",NA,NA,0.8,1.5,1.2,NA,NA,NA,0.005069,1320
+"FTSM","First Trust Enhanced Short Maturity ETF","4-Aug-14","ICE BofA US Floating Rate Treasury Index",0.0025,4.38,"-4.10%",NA,NA,9.3,22.2,4.8,NA,NA,6.69,0.003566,473
+"GBIL","Goldman Sachs Access Treasury 0-1 Year ETF","5-Sep-16","ICE BofA 9-12 Month US Treasury Index",0.0012,4.42,"-0.40%",NA,NA,12.2,43.2,10.8,NA,NA,5.72,1e-08,3
+"GOVT","iShares U.S. Treasury Bond ETF","13-Feb-12","N/A",0.0015,2.64,"-19.10%",NA,NA,-0.1,0.3,1,NA,NA,5.72,0.007689,94
+"GVI","iShares Intermediate Government/Credit Bond ETF","10-Jan-07","ICE BofA 1-10 Year US Broad Market Index",0.002,2.69,"-12.90%",NA,NA,0.3,1,1.1,NA,NA,6.08,0.000939,5062
+"HYD","VanEck Vectors High-Yield Municipal Index ETF","3-Feb-09","ICE BofA 1-3 Year US Inflation-Linked Treasury Index",0.0035,4.31,"-35.60%",NA,NA,0.2,0.8,1.1,NA,NA,NA,NA,1396
+"HYG","iShares iBoxx $ High Yield Corporate Bond ETF","10-Apr-07","ICE BofA 3-7 Year US Treasury Index",0.0049,6.03,"-34.20%",NA,NA,0.7,1.7,1.2,NA,NA,5.3,0.001202,1179
+"HYLB","Xtrackers USD High Yield Corporate Bond ETF","6-Dec-16","ICE BofAML 1-3 Year US Treasury Index",0.0015,6.04,"-22.90%",NA,NA,0.7,1.8,1.2,NA,NA,5.2,0.001643,1068
+"HYMB","SPDR Nuveen Bloomberg Barclays High Yield Municipal Bond ETF","12-Apr-11","ICE BofA US Convertible Preferred Index",0.0035,4.66,"-29.60%",NA,NA,0.4,1,1.1,NA,NA,NA,0.002195,1717
+"IBDO","iShares iBonds Dec 2023 Term Corporate ETF","11-Mar-15","ICE BofAML US Inflation-Linked Treasury Index",0.001,3.55,"-14.60%",NA,NA,5.8,10.6,2.7,NA,NA,6.91,0.505561,64
+"IBDP","iShares iBonds Dec 2024 Term Corporate ETF","10-Mar-15","ICE BofAML U.S. Corporate & High Yield Index",0.001,2.88,"-17.10%",NA,NA,2.7,5.1,1.7,NA,NA,6.74,0.002493,553
+"IBDQ","iShares iBonds Dec 2025 Term Corporate ETF","11-Mar-15","ICE BofA 5-7 Year AAA US Corporate Index",0.001,3.15,"-15.20%",NA,NA,1.2,2.5,1.3,NA,NA,6.8,0.00227,660
+"IBDR","iShares iBonds Dec 2026 Term Corporate ETF","12-Sep-16","ICE BofA 1-5 Year US Broad Market Index",0.001,3.34,"-16.10%",NA,NA,0.8,1.7,1.2,NA,NA,6.68,0.002609,619
+"IBTD","iShares iBonds Dec 2023 Term Treasury ETF","24-Feb-20","ICE BofA US Floating Rate Treasury Index",7e-04,4.43,"-3.00%",NA,NA,7.1,15.6,3.4,NA,NA,5.72,0.348452,5
+"IBTE","iShares iBonds Dec 2024 Term Treasury ETF","24-Feb-20","ICE BofA 1-3 Year US Inflation-Linked Treasury Index",7e-04,4.06,"-6.80%",NA,NA,2.4,4.7,1.6,NA,NA,5.72,0.005219,6
+"ICSH","iShares Ultra Short-Term Bond ETF","10-Dec-13","ICE BofAML U.S. Corporate & High Yield Index",8e-04,4.48,"-3.90%",NA,NA,9.8,23.5,5,NA,NA,7.06,0.004038,380
+"IEF","iShares 7-10 Year Treasury Bond ETF","25-Jul-02","ICE BofAML US Corporate Index",0.0015,2.9,"-23.90%",NA,NA,-0.3,0,1,NA,NA,5.72,0.069529,13
+"IEI","iShares 3-7 Year Treasury Bond ETF","10-Jan-07","ICE BofA 1-3 Year AAA-AA US Municipal Securities Index",0.0015,2.28,"-14.60%",NA,NA,0.1,0.5,1.1,NA,NA,5.72,0.007619,18
+"IGIB","iShares Intermediate-Term Corporate Bond ETF","10-Jan-07","N/A",6e-04,3.89,"-20.60%",NA,NA,0.4,1.1,1.1,NA,NA,6.55,0.00062,2648
+"IGSB","iShares Short-Term Corporate Bond ETF","10-Jan-07","N/A",6e-04,3.09,"-13.40%",NA,NA,1.1,2.3,1.3,NA,NA,6.68,0.000444,3712
+"ISTB","iShares Core 1-5 Year USD Bond ETF","17-Oct-12","ICE BofA 3-7 Year US Treasury Index",6e-04,2.86,"-9.30%",NA,NA,0.9,1.9,1.2,NA,NA,6,0.000486,5528
+"ITM","VanEck Intermediate Muni ETF","3-Dec-07","ICE BofA 15+ Year US Treasury Index",0.0024,2.46,"-24.80%",NA,NA,0.6,1.2,1.1,NA,NA,NA,NA,1349
+"IUSB","iShares Core Total USD Bond Market ETF","9-Jun-14","ICE BofA 1-5 Year AAA US Corporate Index",6e-04,3.47,"-18.00%",NA,NA,0.2,0.7,1.1,NA,NA,5.98,0.001216,9822
+"JMBS","Janus Henderson Mortgage-Backed Securities ETF","11-Sep-18","ICE BofAML US Broad Market Index",0.0032,4.62,"-16.70%",NA,NA,0,0.4,1,NA,NA,NA,0.318531,512
+"JMST","JPMorgan Ultra-Short Municipal Income ETF","15-Oct-18","ICE BofA 15+ Year US Treasury Index",0.0018,2.88,"-2.40%",NA,NA,3.7,6.2,1.8,NA,NA,NA,0.01023,2070
+"JNK","SPDR Barclays High Yield Bond ETF","27-Nov-07","ICE BofA 15+ Year US Treasury Index",0.004,6.76,"-38.50%",NA,NA,0.8,1.9,1.2,NA,NA,5.23,0.001274,1189
+"JPST","JPMorgan Ultra-Short Income ETF","16-May-17","ICE BofAML US Broad Market Index",0.0018,4.4,"-3.30%",NA,NA,7.7,15.5,3.5,NA,NA,7.27,0.008988,639
+"LMBS","","4-Nov-14","ICE BofA 5-7 Year AAA US Corporate Index",0.0066,3.73,"",NA,NA,NA,NA,NA,NA,NA,NA,0.083613,1108
+"LQD","iShares iBoxx $ Investment Grade Corporate Bond ETF","25-Jul-02","ICE 0-1 Year US Corporate & Government Index",0.0015,4.29,"-25.00%",NA,NA,0.2,0.9,1.1,NA,NA,6.59,0.000572,2664
+"MBB","iShares MBS Bond ETF","15-Mar-07","ICE BofA 9-12 Month US Treasury Index",6e-04,3.47,"-17.60%",NA,NA,-0.1,0.3,1,NA,NA,NA,0.004976,7847
+"MINT","PIMCO Enhanced Short Maturity Strategy Fund","15-Nov-09","ICE BofAML 1-3 Year US Treasury Index",0.0036,4.58,"-4.60%",NA,NA,10.5,18.9,6.1,NA,NA,6.46,0.003572,716
+"MUB","iShares National AMT-Free Muni Bond ETF","6-Sep-07","ICE 0-1 Year US Corporate & Government Index",7e-04,2.7,"-13.70%",NA,NA,0.6,1.3,1.1,NA,NA,NA,0.000419,5650
+"PFF","iShares Preferred and Income Securities ETF","29-Mar-07","ICE BofAML U.S. Corporate & High Yield Index",0.0046,7.1,"-65.60%",NA,NA,0,0.5,1.1,NA,NA,5.45,0.004462,451
+"PFFD","Global X U.S. Preferred ETF","10-Sep-17","ICE BofA 15+ Year AAA-A US Corporate Index",0.0023,7,"-30.90%",NA,NA,-0.2,0.2,1,NA,NA,5.64,NA,212
+"PGX","Invesco Preferred ETF","30-Jan-08","ICE BofA 5-7 Year AAA US Corporate Index",0.0052,6.74,"-66.40%",NA,NA,-0.1,0.4,1.1,NA,NA,5.61,0.005919,257
+"PULS","PGIM Ultra Short Bond ETF","4-Apr-18","ICE BofA 10+ Year US Broad Market Index",0.0015,5.1,"-5.90%",NA,NA,5.4,8,3.1,NA,NA,7.24,NA,493
+"PZA","Invesco National AMT-Free Municipal Bond ETF","10-Oct-07","ICE BofA US Floating Rate High Yield Index",0.0028,3.41,"-24.50%",NA,NA,0.6,1.4,1.2,NA,NA,NA,0.001535,1096
+"SCHI","Schwab 5-10 Year Corporate Bond ETF","9-Oct-19","ICE BofA 0-3 Year US High Yield Index",5e-04,4.31,"-20.70%",NA,NA,0.3,1.1,1.1,NA,NA,6.57,0.000749,2086
+"SCHO","Schwab Short-Term U.S. Treasury ETF","4-Aug-10","N/A",5e-04,3.52,"-5.70%",NA,NA,1,2,1.2,NA,NA,5.72,0.001164,12
+"SCHP","Schwab U.S. TIPS ETF","4-Aug-10","ICE 0-1 Year US Corporate & Government Index",5e-04,3.94,"-14.30%",NA,NA,0,0.4,1,NA,NA,5.72,0.006203,9
+"SCHR","Schwab Intermediate-Term U.S. Treasury ETF","4-Aug-10","ICE BofA US Convertible Preferred Index",5e-04,3.15,"-16.10%",NA,NA,0,0.4,1,NA,NA,5.72,0.000471,7
+"SCHZ","Schwab U.S. Aggregate Bond ETF","13-Jul-11","ICE BofA 3-7 Year US Treasury Index",4e-04,3.31,"-18.70%",NA,NA,0,0.5,1.1,NA,NA,6.07,0.000987,9466
+"SGOV","iShares 0-3 Month Treasury Bond ETF","25-May-20","N/A",3e-04,4.58,"0.00%",NA,NA,19,139.4,49.3,NA,NA,5.72,0.072508,6
+"SHM","SPDR Nuveen Bloomberg Barclays Short Term Municipal Bond ETF","9-Oct-07","ICE BofA 0-1 Year AAA-A US Corporate Index",0.002,1.05,"-11.60%",NA,NA,1,1.5,1.2,NA,NA,NA,0.003072,732
+"SHV","iShares Short Treasury Bond ETF","10-Jan-07","N/A",0.0015,4.18,"-0.50%",NA,NA,14.5,60.3,18,NA,NA,5.72,0.006055,14
+"SHY","iShares 1-3 Year Treasury Bond ETF","21-Jul-02","ICE BofA 1-3 Year AAA-AA US Municipal Securities Index",0.0015,2.72,"-5.70%",NA,NA,1,1.9,1.2,NA,NA,5.72,0.004067,16
+"SHYG","iShares 0-5 Year High Yield Corporate Bond ETF","14-Oct-13","ICE BofA US Convertible Index",0.003,6.73,"-19.30%",NA,NA,1,2.2,1.3,NA,NA,5.14,0.001627,890
+"SJNK","SPDR Bloomberg Barclays Short Term High Yield Bond ETF","14-Mar-12","ICE BofAML US Broad Market Index",0.004,7.44,"-19.70%",NA,NA,1.2,2.4,1.3,NA,NA,5.15,0.002026,896
+"SLQD","iShares 0-5 Year Investment Grade Corporate Bond ETF","14-Oct-13","ICE BofA 15+ Year US Municipal Securities Index",6e-04,2.95,"-12.70%",NA,NA,1.3,2.7,1.3,NA,NA,6.75,0.000675,2401
+"SPAB","SPDR Portfolio Aggregate Bond ETF","22-May-07","ICE BofA 1-10 Year US Broad Market Index",3e-04,3.39,"-18.60%",NA,NA,0,0.6,1.1,NA,NA,6.09,0.002484,4996
+"SPHY","SPDR Portfolio High Yield Bond ETF","17-Jun-12","ICE BofA 1-5 Year AAA US Corporate Index",0.001,7.57,"-22.00%",NA,NA,1,2.2,1.2,NA,NA,5.28,0.000834,1912
+"SPIB","SPDR Portfolio Intermediate Term Corporate Bond ETF","9-Feb-09","ICE BofA 0-3 Year US High Yield Index",7e-04,3.82,"-14.90%",NA,NA,0.6,1.5,1.2,NA,NA,6.63,0.000336,4577
+"SPTL","SPDR Portfolio Long Term Treasury ETF","22-May-07","ICE BofA 9-12 Month US Treasury Index",6e-04,NA,"-46.20%",NA,NA,-0.3,-0.2,1,NA,NA,NA,0.017677,81
+"SPMB","SPDR Portfolio Mortgage Backed Bond ETF","14-Jan-09","ICE BofAML U.S. Corporate & High Yield Index",4e-04,3.36,"-18.00%",NA,NA,-0.1,0.3,1,NA,NA,NA,0.004328,2308
+"SPSB","SPDR Portfolio Short Term Corporate Bond ETF","15-Dec-09","ICE BofA 9-12 Month US Treasury Index",7e-04,3.81,"-11.80%",NA,NA,1.7,3.2,1.4,NA,NA,6.69,0.001199,1369
+"SPTI","SPDR Portfolio Intermediate Term Treasury ETF","22-May-07","ICE BofA 0-1 Year AAA-A US Corporate Index",6e-04,2.88,"-16.10%",NA,NA,0,0.4,1,NA,NA,5.72,0.014602,113
+"SPTS","SPDR Portfolio Short Term Treasury ETF","29-Nov-11","ICE BofA US Municipal High Yield Securities Index",6e-04,3.37,"-5.80%",NA,NA,1,1.9,1.2,NA,NA,5.72,0.015356,101
+"STIP","iShares 0-5 Year TIPS Bond ETF","30-Nov-10","ICE BofA 9-12 Month US Treasury Index",6e-04,3.08,"-5.50%",NA,NA,0.9,1.6,1.2,NA,NA,5.72,0.007863,5
+"SUB","iShares Short-Term National Muni Bond ETF","4-Nov-08","ICE BofA 1-3 Year AAA-AA US Municipal Securities Index",7e-04,1.65,"-9.50%",NA,NA,1.2,2.2,1.3,NA,NA,NA,0.00106,2545
+"TBIL","","9-Aug-22","",0.0015,4.76,"",NA,NA,NA,NA,NA,NA,NA,NA,0.990842,3
+"TDTT","FlexShares iBoxx 3-Year Target Duration TIPS Index Fund","18-Sep-11","ICE BofAML U.S. Corporate & High Yield Index",0.0018,4.2,"-7.00%",NA,NA,0.4,0.9,1.1,NA,NA,5.72,0.030008,24
+"TFI","SPDR Nuveen Bloomberg Barclays Municipal Bond ETF","10-Sep-07","",0.0023,2.43,"-15.50%",NA,NA,0.5,1,1.1,NA,NA,NA,0.001686,2096
+"TFLO","iShares Treasury Floating Rate Bond ETF","2-Feb-14","ICE BofAML U.S. Corporate & High Yield Index",0.0015,4.64,"-5.00%",NA,NA,12.8,35.9,8.8,NA,NA,5.72,0.04179,5
+"TIP","iShares TIPS Bond ETF","3-Dec-03","ICE BofA 15+ Year US Treasury Index",0.0019,2.64,"-14.60%",NA,NA,-0.1,0.3,1,NA,NA,5.72,0.001751,6
+"TLH","iShares 10-20 Year Treasury Bond ETF","10-Jan-07","ICE AMT-Free California Municipal Index",0.0015,4.17,"-41.10%",NA,NA,-0.3,0,1,NA,NA,5.72,0.01617,24
+"TLT","iShares 20+ Year Treasury Bond ETF","25-Jul-02","ICE BofA 1-5 Year AAA US Corporate Index",0.0015,3.76,"-48.40%",NA,NA,-0.4,-0.2,1,NA,NA,5.72,0.013604,12
+"TMF","Direxion Daily 20-Year Treasury Bull 3X","15-Apr-09","ICE BofA US Municipal Securities Index",0.0109,4.26,"-92.00%",NA,NA,-0.7,-0.5,0.9,NA,NA,5.64,NA,10
+"USFR","WisdomTree Bloomberg Floating Rate Treasury Fund","3-Feb-14","ICE BofA 9-12 Month US Treasury Index",0.0015,4.88,"-1.40%",NA,NA,13.1,45.9,10.5,NA,NA,NA,0.243299,5
+"USHY","iShares Broad USD High Yield Corporate Bond ETF","24-Oct-17","ICE BofA 1-5 Year AAA US Corporate Index",0.0015,6.77,"-22.40%",NA,NA,0.9,2,1.2,NA,NA,5.3,0.000816,1870
+"USIG","iShares Broad USD Investment Grade Corporate Bond ETF","4-Jan-07","ICE BofA US Convertible Preferred Index",4e-04,4.05,"-22.20%",NA,NA,0.4,1.1,1.1,NA,NA,6.57,0.000179,9904
+"VCIT","Vanguard Intermediate-Term Corporate Bond ETF","18-Nov-09","ICE BofA 5-7 Year AAA US Corporate Index",4e-04,3.82,"-20.60%",NA,NA,0.3,1,1.1,NA,NA,6.56,0.000848,2083
+"VCLT","Vanguard Long-Term Corporate Bond ETF","18-Nov-09","ICE BofA 0-1 Year AAA-A US Corporate Index",4e-04,5.18,"-34.30%",NA,NA,0.1,0.7,1.1,NA,NA,6.47,0.000683,2805
+"VCSH","Vanguard Short-Term Corporate Bond ETF","18-Nov-09","",4e-04,3.02,"-12.90%",NA,NA,1,2.2,1.2,NA,NA,6.68,0.000717,2483
+"VGIT","Vanguard Intermediate-Term Treasury ETF","18-Nov-09","ICE BofA 5-7 Year US Inflation-Linked Treasury Index",4e-04,2.68,"-16.10%",NA,NA,0,0.4,1,NA,NA,5.72,0.00105,4
+"VGLT","Vanguard Long-Term Treasury ETF","18-Nov-09","ICE BofAML US Broad Market Index",4e-04,3.61,"-46.20%",NA,NA,-0.4,-0.1,1,NA,NA,5.72,1,2
+"VGSH","Vanguard Short-Term Treasury ETF","18-Nov-09","ICE BofA US Municipal High Yield Securities Index",4e-04,3.07,"-5.70%",NA,NA,1,2,1.2,NA,NA,5.72,0.000268,4
+"VMBS","Vanguard Mortgage-Backed Securities ETF","18-Nov-09","ICE BofA 0-1 Year AAA-A US Corporate Index",4e-04,3.38,"-17.50%",NA,NA,-0.1,0.4,1,NA,NA,NA,0.00122,3269
+"VTEB","Vanguard Tax-Exempt Bond ETF","20-Aug-15","ICE BofA US Municipal Securities Index",5e-04,2.88,"-17.00%",NA,NA,0.7,1.4,1.2,NA,NA,NA,0.00031,7431
+"VTIP","Vanguard Short-Term Inflation-Protected Securities ETF","11-Oct-12","ICE BofA 5-7 Year US Municipal Securities Index",4e-04,3.13,"-6.30%",NA,NA,0.9,1.6,1.2,NA,NA,5.72,0.003674,4
+"VUSB","Vanguard Ultra-Short Bond ETF","4-Apr-21","ICE BofA 5-7 Year AAA US Corporate Index",0.001,4.12,"-1.80%",NA,NA,5,9.4,2.2,NA,NA,6.71,2.22e-07,435

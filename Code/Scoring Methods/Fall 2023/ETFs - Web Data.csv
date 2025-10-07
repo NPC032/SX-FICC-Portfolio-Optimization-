@@ -1,0 +1,103 @@
+ETF Ticker,Full name,Inception,Segment Benchmark,Expense Ratio,Dividend Yield (Anually %),Max. Drawdown,Change of Annual AUM,Return,Sharpe Ratio,Sortino ratio,Omega ratio,VaR,Expected Shortfall,ESG Score (x/10),HHI,# of holdings
+AGG,iShares Core U.S. Aggregate Bond ETF,22-Sep-03,ICE BofAML US Broad Market Index,0.0005 ,3.1900 ,-18.40%,,,0,0.5,1.1,,,6.08,0.001291,9713
+ANGL,VanEck Vectors Fallen Angel High Yield Bond ETF,10-Apr-12,ICE BofAML US Broad Market Index,0.0035 ,5.4300 ,-35.10%,,,0.9,2.1,1.2,,,5.41,NA,156
+BBAG,,12-Dec-18,ICE BofA 15+ Year US Treasury Index,0.0003 ,3.6100 ,,,,,,,,,6.04,NA,3018
+BIL,SPDR Barclays 1-3 Month T-Bill ETF,25-May-07,ICE BofA 9-12 Month US Treasury Index,0.0014 ,4.3500 ,-0.80%,,,16.6,97.5,29.3,,,5.72,0.033617,9
+BILS,,23-Sep-20,ICE BofA 5-7 Year AAA US Corporate Index,0.0004 ,4.7500 ,,,,,,,,,5.72,0.02977,17
+BIV,Vanguard Intermediate-Term Bond ETF,3-Apr-07,ICE BofA US Municipal Securities Index,0.0004 ,3.1300 ,-19.00%,,,0,0.5,1.1,,,6.11,0.00076,2093
+BKLN,Invesco Senior Loan ETF,3-Mar-11,ICE BofA 1-5 Year AAA US Corporate Index,0.0065 ,8.7200 ,-24.20%,,,2,3.2,1.5,,,N/A,0.0105,87
+BLV,Vanguard Long-Term Bond ETF,3-Apr-07,ICE BofA 1-5 Year US Broad Market Index,0.0004 ,4.5100 ,-38.30%,,,-0.1,0.3,1,,,6.05,0.000352,2935
+BND,Vanguard Total Bond Market ETF,3-Apr-07,ICE BofA US Municipal Securities Index,0.0003 ,3.1200 ,-18.80%,,,0.1,0.6,1.1,,,6.09,0.000139,9532
+BSCN,Invesco BulletShares 2023 Corporate Bond ETF,17-Sep-14,ICE BofAML US Corporate Index,0.0010 ,3.2900 ,-15.80%,,,7,15.2,3.2,,,6.64,0.021805,210
+BSCO,Invesco BulletShares 2024 Corporate Bond ETF,17-Sep-14,ICE BofA 3-7 Year US Treasury Index,0.0010 ,2.8300 ,-17.40%,,,2.9,5.2,1.7,,,6.74,0.003895,324
+BSCP,Invesco BulletShares 2025 Corporate Bond ETF,7-Oct-15,ICE BofAML 1-3 Year US Treasury Index,0.0010 ,3.2700 ,-15.50%,,,1.4,2.7,1.3,,,6.82,0.003271,415
+BSCQ,Invesco BulletShares 2026 Corporate Bond ETF,14-Sep-16,N/A,0.0010 ,3.7600 ,-16.50%,,,0.9,1.9,1.2,,,6.61,0.003754,372
+BSV,Vanguard Short-Term Bond ETF,3-Apr-07,ICE 0-1 Year US Corporate & Government Index,0.0004 ,2.3200 ,-8.50%,,,0.7,1.6,1.2,,,6.1,0.000413,2523
+CMF,iShares California Muni Bond ETF,4-Oct-07,ICE BofAML US Treasury,0.0025 ,2.3600 ,-16.50%,,,0.6,1.3,1.1,,,N/A,0.002329,1071
+CWB,SPDR Bloomberg Barclays Convertible Securities ETF,14-Apr-09,ICE BofAML 1-3 Year US Treasury Index,0.0040 ,2.4300 ,-32.10%,,,0.3,1,1.1,,,5.61,0.005466,287
+EAGG,iShares ESG Aware US Aggregate Bond ETF,17-Oct-18,ICE BofA 9-12 Month US Treasury Index,0.0010 ,3.2400 ,-18.80%,,,0,0.5,1,,,6.64,0.014008,4849
+EDV,Vanguard Extended Duration Treasury ETF,5-Dec-07,N/A,0.0006 ,4.5000 ,-59.50%,,,-0.4,-0.2,1,,,5.72,0.006955,39
+FLOT,iShares Floating Rate Bond ETF,13-Jun-11,ICE BofA 1-5 Year AAA US Corporate Index,0.0020 ,5.4300 ,-13.50%,,,2.5,3.1,2,,,7.46,0.004409,341
+FLRN,SPDR Bloomberg Barclays Investment Grade Floating Rate ETF,29-Nov-11,ICE BofA 3-7 Year US Treasury Index,0.0015 ,5.3200 ,-14.60%,,,2.4,3,1.8,,,7.55,0.004205,337
+FMB,First Trust Managed Municipal ETF,12-May-14,ICE BofAML US Inflation-Linked Treasury Index,0.0050 ,3.1000 ,-14.20%,,,0.8,1.5,1.2,,,N/A,0.005069,1320
+FTSM,First Trust Enhanced Short Maturity ETF,4-Aug-14,ICE BofA US Floating Rate Treasury Index,0.0025 ,4.3800 ,-4.10%,,,9.3,22.2,4.8,,,6.69,0.003566,473
+GBIL,Goldman Sachs Access Treasury 0-1 Year ETF,5-Sep-16,ICE BofA 9-12 Month US Treasury Index,0.0012 ,4.4200 ,-0.40%,,,12.2,43.2,10.8,,,5.72,1.00E-08,3.00E+00
+GOVT,iShares U.S. Treasury Bond ETF,13-Feb-12,N/A,0.0015 ,2.6400 ,-19.10%,,,-0.1,0.3,1,,,5.72,0.007689,94
+GVI,iShares Intermediate Government/Credit Bond ETF,10-Jan-07,ICE BofA 1-10 Year US Broad Market Index,0.0020 ,2.6900 ,-12.90%,,,0.3,1,1.1,,,6.08,0.000939,5062
+HYD,VanEck Vectors High-Yield Municipal Index ETF,3-Feb-09,ICE BofA 1-3 Year US Inflation-Linked Treasury Index,0.0035 ,4.3100 ,-35.60%,,,0.2,0.8,1.1,,,N/A,NA,1396
+HYG,iShares iBoxx $ High Yield Corporate Bond ETF,10-Apr-07,ICE BofA 3-7 Year US Treasury Index,0.0049 ,6.0300 ,-34.20%,,,0.7,1.7,1.2,,,5.3,0.001202,1179
+HYLB,Xtrackers USD High Yield Corporate Bond ETF,6-Dec-16,ICE BofAML 1-3 Year US Treasury Index,0.0015 ,6.0400 ,-22.90%,,,0.7,1.8,1.2,,,5.2,0.001643,1068
+HYMB,SPDR Nuveen Bloomberg Barclays High Yield Municipal Bond ETF,12-Apr-11,ICE BofA US Convertible Preferred Index,0.0035 ,4.6600 ,-29.60%,,,0.4,1,1.1,,,N/A,0.002195,1717
+IBDO,iShares iBonds Dec 2023 Term Corporate ETF,11-Mar-15,ICE BofAML US Inflation-Linked Treasury Index,0.0010 ,3.5500 ,-14.60%,,,5.8,10.6,2.7,,,6.91,0.505561,64
+IBDP,iShares iBonds Dec 2024 Term Corporate ETF,10-Mar-15,ICE BofAML U.S. Corporate & High Yield Index,0.0010 ,2.8800 ,-17.10%,,,2.7,5.1,1.7,,,6.74,0.002493,553
+IBDQ,iShares iBonds Dec 2025 Term Corporate ETF,11-Mar-15,ICE BofA 5-7 Year AAA US Corporate Index,0.0010 ,3.1500 ,-15.20%,,,1.2,2.5,1.3,,,6.8,0.00227,660
+IBDR,iShares iBonds Dec 2026 Term Corporate ETF,12-Sep-16,ICE BofA 1-5 Year US Broad Market Index,0.0010 ,3.3400 ,-16.10%,,,0.8,1.7,1.2,,,6.68,0.002609,619
+IBTD,iShares iBonds Dec 2023 Term Treasury ETF,24-Feb-20,ICE BofA US Floating Rate Treasury Index,0.0007 ,4.4300 ,-3.00%,,,7.1,15.6,3.4,,,5.72,0.348452,5
+IBTE,iShares iBonds Dec 2024 Term Treasury ETF,24-Feb-20,ICE BofA 1-3 Year US Inflation-Linked Treasury Index,0.0007 ,4.0600 ,-6.80%,,,2.4,4.7,1.6,,,5.72,0.005219,6
+ICSH,iShares Ultra Short-Term Bond ETF,10-Dec-13,ICE BofAML U.S. Corporate & High Yield Index,0.0008 ,4.4800 ,-3.90%,,,9.8,23.5,5,,,7.06,0.004038,380
+IEF,iShares 7-10 Year Treasury Bond ETF,25-Jul-02,ICE BofAML US Corporate Index,0.0015 ,2.9000 ,-23.90%,,,-0.3,0,1,,,5.72,0.069529,13
+IEI,iShares 3-7 Year Treasury Bond ETF,10-Jan-07,ICE BofA 1-3 Year AAA-AA US Municipal Securities Index,0.0015 ,2.2800 ,-14.60%,,,0.1,0.5,1.1,,,5.72,0.007619,18
+IGIB,iShares Intermediate-Term Corporate Bond ETF,10-Jan-07,N/A,0.0006 ,3.8900 ,-20.60%,,,0.4,1.1,1.1,,,6.55,0.00062,2648
+IGSB,iShares Short-Term Corporate Bond ETF,10-Jan-07,N/A,0.0006 ,3.0900 ,-13.40%,,,1.1,2.3,1.3,,,6.68,0.000444,3712
+ISTB,iShares Core 1-5 Year USD Bond ETF,17-Oct-12,ICE BofA 3-7 Year US Treasury Index,0.0006 ,2.8600 ,-9.30%,,,0.9,1.9,1.2,,,6,0.000486,5528
+ITM,VanEck Intermediate Muni ETF,3-Dec-07,ICE BofA 15+ Year US Treasury Index,0.0024 ,2.4600 ,-24.80%,,,0.6,1.2,1.1,,,N/A,NA,1349
+IUSB,iShares Core Total USD Bond Market ETF,9-Jun-14,ICE BofA 1-5 Year AAA US Corporate Index,0.0006 ,3.4700 ,-18.00%,,,0.2,0.7,1.1,,,5.98,0.001216,9822
+JMBS,Janus Henderson Mortgage-Backed Securities ETF,11-Sep-18,ICE BofAML US Broad Market Index,0.0032 ,4.6200 ,-16.70%,,,0,0.4,1,,,N/A,0.318531,512
+JMST,JPMorgan Ultra-Short Municipal Income ETF,15-Oct-18,ICE BofA 15+ Year US Treasury Index,0.0018 ,2.8800 ,-2.40%,,,3.7,6.2,1.8,,,N/A,0.01023,2070
+JNK,SPDR Barclays High Yield Bond ETF,27-Nov-07,ICE BofA 15+ Year US Treasury Index,0.0040 ,6.7600 ,-38.50%,,,0.8,1.9,1.2,,,5.23,0.001274,1189
+JPST,JPMorgan Ultra-Short Income ETF,16-May-17,ICE BofAML US Broad Market Index,0.0018 ,4.4000 ,-3.30%,,,7.7,15.5,3.5,,,7.27,0.008988,639
+LMBS,,4-Nov-14,ICE BofA 5-7 Year AAA US Corporate Index,0.0066 ,3.7300 ,,,,,,,,,N/A,0.083613,1108
+LQD,iShares iBoxx $ Investment Grade Corporate Bond ETF,25-Jul-02,ICE 0-1 Year US Corporate & Government Index,0.0015 ,4.2900 ,-25.00%,,,0.2,0.9,1.1,,,6.59,0.000572,2664
+MBB,iShares MBS Bond ETF,15-Mar-07,ICE BofA 9-12 Month US Treasury Index,0.0006 ,3.4700 ,-17.60%,,,-0.1,0.3,1,,,N/A,0.004976,7847
+MINT,PIMCO Enhanced Short Maturity Strategy Fund,15-Nov-09,ICE BofAML 1-3 Year US Treasury Index,0.0036 ,4.5800 ,-4.60%,,,10.5,18.9,6.1,,,6.46,0.003572,716
+MUB,iShares National AMT-Free Muni Bond ETF,6-Sep-07,ICE 0-1 Year US Corporate & Government Index,0.0007 ,2.7000 ,-13.70%,,,0.6,1.3,1.1,,,N/A,0.000419,5650
+PFF,iShares Preferred and Income Securities ETF,29-Mar-07,ICE BofAML U.S. Corporate & High Yield Index,0.0046 ,7.1000 ,-65.60%,,,0,0.5,1.1,,,5.45,0.004462,451
+PFFD,Global X U.S. Preferred ETF,10-Sep-17,ICE BofA 15+ Year AAA-A US Corporate Index,0.0023 ,7.0000 ,-30.90%,,,-0.2,0.2,1,,,5.64,NA,212
+PGX,Invesco Preferred ETF,30-Jan-08,ICE BofA 5-7 Year AAA US Corporate Index,0.0052 ,6.7400 ,-66.40%,,,-0.1,0.4,1.1,,,5.61,0.005919,257
+PULS,PGIM Ultra Short Bond ETF,4-Apr-18,ICE BofA 10+ Year US Broad Market Index,0.0015 ,5.1000 ,-5.90%,,,5.4,8,3.1,,,7.24,NA,493
+PZA,Invesco National AMT-Free Municipal Bond ETF,10-Oct-07,ICE BofA US Floating Rate High Yield Index,0.0028 ,3.4100 ,-24.50%,,,0.6,1.4,1.2,,,N/A,0.001535,1096
+SCHI,Schwab 5-10 Year Corporate Bond ETF,9-Oct-19,ICE BofA 0-3 Year US High Yield Index,0.0005 ,4.3100 ,-20.70%,,,0.3,1.1,1.1,,,6.57,0.000749,2086
+SCHO,Schwab Short-Term U.S. Treasury ETF,4-Aug-10,N/A,0.0005 ,3.5200 ,-5.70%,,,1,2,1.2,,,5.72,0.001164,12
+SCHP,Schwab U.S. TIPS ETF,4-Aug-10,ICE 0-1 Year US Corporate & Government Index,0.0005 ,3.9400 ,-14.30%,,,0,0.4,1,,,5.72,0.006203,9
+SCHR,Schwab Intermediate-Term U.S. Treasury ETF,4-Aug-10,ICE BofA US Convertible Preferred Index,0.0005 ,3.1500 ,-16.10%,,,0,0.4,1,,,5.72,0.000471,7
+SCHZ,Schwab U.S. Aggregate Bond ETF,13-Jul-11,ICE BofA 3-7 Year US Treasury Index,0.0004 ,3.3100 ,-18.70%,,,0,0.5,1.1,,,6.07,0.000987,9466
+SGOV,iShares 0-3 Month Treasury Bond ETF,25-May-20,N/A,0.0003 ,4.5800 ,0.00%,,,19,139.4,49.3,,,5.72,0.072508,6
+SHM,SPDR Nuveen Bloomberg Barclays Short Term Municipal Bond ETF,9-Oct-07,ICE BofA 0-1 Year AAA-A US Corporate Index,0.0020 ,1.0500 ,-11.60%,,,1,1.5,1.2,,,N/A,0.003072,732
+SHV,iShares Short Treasury Bond ETF,10-Jan-07,N/A,0.0015 ,4.1800 ,-0.50%,,,14.5,60.3,18,,,5.72,0.006055,14
+SHY,iShares 1-3 Year Treasury Bond ETF,21-Jul-02,ICE BofA 1-3 Year AAA-AA US Municipal Securities Index,0.0015 ,2.7200 ,-5.70%,,,1,1.9,1.2,,,5.72,0.004067,16
+SHYG,iShares 0-5 Year High Yield Corporate Bond ETF,14-Oct-13,ICE BofA US Convertible Index,0.0030 ,6.7300 ,-19.30%,,,1,2.2,1.3,,,5.14,0.001627,890
+SJNK,SPDR Bloomberg Barclays Short Term High Yield Bond ETF,14-Mar-12,ICE BofAML US Broad Market Index,0.0040 ,7.4400 ,-19.70%,,,1.2,2.4,1.3,,,5.15,0.002026,896
+SLQD,iShares 0-5 Year Investment Grade Corporate Bond ETF,14-Oct-13,ICE BofA 15+ Year US Municipal Securities Index,0.0006 ,2.9500 ,-12.70%,,,1.3,2.7,1.3,,,6.75,0.000675,2401
+SPAB,SPDR Portfolio Aggregate Bond ETF,22-May-07,ICE BofA 1-10 Year US Broad Market Index,0.0003 ,3.3900 ,-18.60%,,,0,0.6,1.1,,,6.09,0.002484,4996
+SPHY,SPDR Portfolio High Yield Bond ETF,17-Jun-12,ICE BofA 1-5 Year AAA US Corporate Index,0.0010 ,7.5700 ,-22.00%,,,1,2.2,1.2,,,5.28,0.000834,1912
+SPIB,SPDR Portfolio Intermediate Term Corporate Bond ETF,9-Feb-09,ICE BofA 0-3 Year US High Yield Index,0.0007 ,3.8200 ,-14.90%,,,0.6,1.5,1.2,,,6.63,0.000336,4577
+SPTL,SPDR Portfolio Long Term Treasury ETF,22-May-07,ICE BofA 9-12 Month US Treasury Index,0.0006 ,N/A,-46.20%,,,-0.3,-0.2,1,,,N/A,0.017677,81
+SPMB,SPDR Portfolio Mortgage Backed Bond ETF,14-Jan-09,ICE BofAML U.S. Corporate & High Yield Index,0.0004 ,3.3600 ,-18.00%,,,-0.1,0.3,1,,,N/A,0.004328,2308
+SPSB,SPDR Portfolio Short Term Corporate Bond ETF,15-Dec-09,ICE BofA 9-12 Month US Treasury Index,0.0007 ,3.8100 ,-11.80%,,,1.7,3.2,1.4,,,6.69,0.001199,1369
+SPTI,SPDR Portfolio Intermediate Term Treasury ETF,22-May-07,ICE BofA 0-1 Year AAA-A US Corporate Index,0.0006 ,2.8800 ,-16.10%,,,0,0.4,1,,,5.72,0.014602,113
+SPTS,SPDR Portfolio Short Term Treasury ETF,29-Nov-11,ICE BofA US Municipal High Yield Securities Index,0.0006 ,3.3700 ,-5.80%,,,1,1.9,1.2,,,5.72,0.015356,101
+STIP,iShares 0-5 Year TIPS Bond ETF,30-Nov-10,ICE BofA 9-12 Month US Treasury Index,0.0006 ,3.0800 ,-5.50%,,,0.9,1.6,1.2,,,5.72,0.007863,5
+SUB,iShares Short-Term National Muni Bond ETF,4-Nov-08,ICE BofA 1-3 Year AAA-AA US Municipal Securities Index,0.0007 ,1.6500 ,-9.50%,,,1.2,2.2,1.3,,,N/A,0.00106,2545
+TBIL,,9-Aug-22,,0.0015 ,4.7600 ,,,,,,,,,N/A,0.990842,3
+TDTT,FlexShares iBoxx 3-Year Target Duration TIPS Index Fund,18-Sep-11,ICE BofAML U.S. Corporate & High Yield Index,0.0018 ,4.2000 ,-7.00%,,,0.4,0.9,1.1,,,5.72,0.030008,24
+TFI,SPDR Nuveen Bloomberg Barclays Municipal Bond ETF,10-Sep-07,,0.0023 ,2.4300 ,-15.50%,,,0.5,1,1.1,,,N/A,0.001686,2096
+TFLO,iShares Treasury Floating Rate Bond ETF,2-Feb-14,ICE BofAML U.S. Corporate & High Yield Index,0.0015 ,4.6400 ,-5.00%,,,12.8,35.9,8.8,,,5.72,0.04179,5
+TIP,iShares TIPS Bond ETF,3-Dec-03,ICE BofA 15+ Year US Treasury Index,0.0019 ,2.6400 ,-14.60%,,,-0.1,0.3,1,,,5.72,0.001751,6
+TLH,iShares 10-20 Year Treasury Bond ETF,10-Jan-07,ICE AMT-Free California Municipal Index,0.0015 ,4.1700 ,-41.10%,,,-0.3,0,1,,,5.72,0.01617,24
+TLT,iShares 20+ Year Treasury Bond ETF,25-Jul-02,ICE BofA 1-5 Year AAA US Corporate Index,0.0015 ,3.7600 ,-48.40%,,,-0.4,-0.2,1,,,5.72,0.013604,12
+TMF,Direxion Daily 20-Year Treasury Bull 3X,15-Apr-09,ICE BofA US Municipal Securities Index,0.0109 ,4.2600 ,-92.00%,,,-0.7,-0.5,0.9,,,5.64,NA,10
+USFR,WisdomTree Bloomberg Floating Rate Treasury Fund,3-Feb-14,ICE BofA 9-12 Month US Treasury Index,0.0015 ,4.8800 ,-1.40%,,,13.1,45.9,10.5,,,N/A,0.243299,5
+USHY,iShares Broad USD High Yield Corporate Bond ETF,24-Oct-17,ICE BofA 1-5 Year AAA US Corporate Index,0.0015 ,6.7700 ,-22.40%,,,0.9,2,1.2,,,5.3,0.000816,1870
+USIG,iShares Broad USD Investment Grade Corporate Bond ETF,4-Jan-07,ICE BofA US Convertible Preferred Index,0.0004 ,4.0500 ,-22.20%,,,0.4,1.1,1.1,,,6.57,0.000179,9904
+VCIT,Vanguard Intermediate-Term Corporate Bond ETF,18-Nov-09,ICE BofA 5-7 Year AAA US Corporate Index,0.0004 ,3.8200 ,-20.60%,,,0.3,1,1.1,,,6.56,0.000848,2083
+VCLT,Vanguard Long-Term Corporate Bond ETF,18-Nov-09,ICE BofA 0-1 Year AAA-A US Corporate Index,0.0004 ,5.1800 ,-34.30%,,,0.1,0.7,1.1,,,6.47,0.000683,2805
+VCSH,Vanguard Short-Term Corporate Bond ETF,18-Nov-09,,0.0004 ,3.0200 ,-12.90%,,,1,2.2,1.2,,,6.68,0.000717,2483
+VGIT,Vanguard Intermediate-Term Treasury ETF,18-Nov-09,ICE BofA 5-7 Year US Inflation-Linked Treasury Index,0.0004 ,2.6800 ,-16.10%,,,0,0.4,1,,,5.72,0.00105,4
+VGLT,Vanguard Long-Term Treasury ETF,18-Nov-09,ICE BofAML US Broad Market Index,0.0004 ,3.6100 ,-46.20%,,,-0.4,-0.1,1,,,5.72,1,2
+VGSH,Vanguard Short-Term Treasury ETF,18-Nov-09,ICE BofA US Municipal High Yield Securities Index,0.0004 ,3.0700 ,-5.70%,,,1,2,1.2,,,5.72,0.000268,4
+VMBS,Vanguard Mortgage-Backed Securities ETF,18-Nov-09,ICE BofA 0-1 Year AAA-A US Corporate Index,0.0004 ,3.3800 ,-17.50%,,,-0.1,0.4,1,,,N/A,0.00122,3269
+VTEB,Vanguard Tax-Exempt Bond ETF,20-Aug-15,ICE BofA US Municipal Securities Index,0.0005 ,2.8800 ,-17.00%,,,0.7,1.4,1.2,,,N/A,0.00031,7431
+VTIP,Vanguard Short-Term Inflation-Protected Securities ETF,11-Oct-12,ICE BofA 5-7 Year US Municipal Securities Index,0.0004 ,3.1300 ,-6.30%,,,0.9,1.6,1.2,,,5.72,0.003674,4
+VUSB,Vanguard Ultra-Short Bond ETF,4-Apr-21,ICE BofA 5-7 Year AAA US Corporate Index,0.0010 ,4.1200 ,-1.80%,,,5,9.4,2.2,,,6.71,2.22E-07,4.35E+02
+,,,,,,,,,,,,,,,,
+,* portfolioslab.com,* portfolioslab.com,* etf.com,* portfolioslab.com,,* portfolioslab.com,,,* portfolioslab.com,* portfolioslab.com,* portfolioslab.com,,,,,
